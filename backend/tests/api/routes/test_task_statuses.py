@@ -299,9 +299,7 @@ def test_the_next_occurrence_and_its_subtasks_start_in_to_do(
     # start in To do. Backlog here, so a copied status would show.
     task = _recurring(client, owner)
     _patch(client, owner, task["id"], status="backlog")
-    _create(
-        client, owner, title="Fill the can", parent_id=task["id"], status="backlog"
-    )
+    _create(client, owner, title="Fill the can", parent_id=task["id"], status="backlog")
     _patch(client, owner, task["id"], status="done", subtasks="leave_uncompleted")
 
     successor = next(t for t in _occurrences(client, owner) if t["status"] != "done")
