@@ -363,8 +363,8 @@ def update_task(
     and, by convention, assigns it to the owner (`assignee_id` set to the
     owner's id) in the same request. The two are independent — nothing
     assigns a task to the owner because it entered review, and a task left
-    assigned to the bot does not reach the owner's dashboard (FR-01.4a,
-    FR-06.7).
+    assigned to the bot stays the bot's: its line names the bot rather than
+    reading as handed over to the owner (FR-01.4a, FR-06.13).
 
     Moving the due date of an open occurrence needs `due_date_scope` to say
     whether the rest of the series moves with it.
