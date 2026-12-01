@@ -92,7 +92,11 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
 - **FR-01.6** A task has exactly one assignee (ADR-0015). A task created
   without one — through the REST API, MCP, as a subtask, or by a bot user —
   is assigned to the user, never to the bot user creating it. The assignee
-  can be changed but not removed: a request that removes it is refused.
+  can be changed but not removed: a request that removes it is refused. In
+  the web interface a new task — from the capture line, the full draft or
+  as a subtask — starts on the user, the assignee picker offers only the
+  user and their bot users, and the task list's assignee filter has no
+  "Unassigned" either.
 - **FR-01.7** The assignee is either the user or one of the user's bot users.
 - **FR-01.29** A task records its **reporter**: who filed it, either the user
   or one of the user's bot users. Every task has exactly one, as it has

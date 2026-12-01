@@ -38,7 +38,13 @@ test("A task is assigned to a bot user from the task form and found by it", asyn
   await title.press("Enter")
   await openCaptured(page)
   const panel = page.getByRole("complementary", { name: "Sort the inbox" })
+  // Captured on the user, and nobody is not a choice (ADR-0015).
+  await expect(panel.getByRole("combobox", { name: "Assignee" })).toContainText(
+    "Me",
+  )
   await panel.getByRole("combobox", { name: "Assignee" }).click()
+  await expect(page.getByRole("option", { name: /^Me/ })).toBeVisible()
+  await expect(page.getByRole("option", { name: "Unassigned" })).toHaveCount(0)
   await page.getByRole("option", { name: "Triage bot" }).click()
   await expect(panel.getByRole("combobox", { name: "Assignee" })).toContainText(
     "Triage bot",

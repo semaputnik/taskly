@@ -52,15 +52,9 @@ function filtersQuery(search: TaskListSearch, currentUserId?: string) {
     // within that rather than reaching outside it.
     status: listedStatuses(search),
     // "Me" needs the id the API filters on, and a bot user is named by its
-    // own id. The API has no "unassigned" filter any more (ADR-0015).
-    assignee_id:
-      assignee === "me"
-        ? currentUserId
-        : assignee === "unassigned"
-          ? undefined
-          : assignee,
-    // The same shape as the assignee, minus the nobody case: a bot user is
-    // named by its own id, and "me" needs the id the API filters on.
+    // own id.
+    assignee_id: assignee === "me" ? currentUserId : assignee,
+    // The same shape as the assignee.
     reporter_id: reporter === "me" ? currentUserId : reporter,
   }
 }

@@ -46,6 +46,8 @@ task has an assignee there is no telling which ones had none.
 entries written before this and reads them as before; no change produces a
 new one.
 
-**The web interface follows separately** (#352): the Unassigned choice in the
-draft, the picker and the filters goes there. Until then, picking Unassigned
-on an existing task is refused like any other request to remove an assignee.
+**The web interface followed separately** (#352): the Unassigned choice is
+gone from the draft, the picker and the filters. A new draft starts on the
+user, a draft kept in the browser from before that still says "unassigned"
+comes back on the user, and an old task-list link asking for unassigned tasks
+drops that filter.

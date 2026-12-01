@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  ASSIGNED_TO_ME,
   clearKeptDraft,
   draftKey,
+  draftToCreate,
   emptyDraft,
   keepDraft,
   readKeptDraft,
   type TaskDraft,
+  toAssigneeId,
 } from "./draft"
 
 /** A stand-in for localStorage that can also refuse, as a private window does. */
@@ -108,6 +111,22 @@ describe("a kept task draft", () => {
     })
   })
 
+  test("from before every task had an assignee comes back on the user", () => {
+    // Drafts once started unassigned; that choice is gone (ADR-0015), so a
+    // kept one reads as the user's rather than being thrown away.
+    const storage = memory()
+    keepDraft(top, written, storage)
+    const [key] = [...storage.items.keys()]
+    storage.items.set(
+      key,
+      JSON.stringify({ ...written, assignee: "unassigned" }),
+    )
+    expect(readKeptDraft(top, storage)).toEqual({
+      ...written,
+      assignee: ASSIGNED_TO_ME,
+    })
+  })
+
   test("never throws when storage is refused or missing", () => {
     const refusing = memory(true)
     expect(() => keepDraft(top, written, refusing)).not.toThrow()
@@ -116,5 +135,25 @@ describe("a kept task draft", () => {
     expect(() => keepDraft(top, written, null)).not.toThrow()
     expect(readKeptDraft(top, null)).toBeNull()
     expect(() => clearKeptDraft(top, null)).not.toThrow()
+  })
+})
+
+describe("a new task's assignee", () => {
+  test("is the user unless a bot user is picked", () => {
+    expect(emptyDraft(top).assignee).toBe(ASSIGNED_TO_ME)
+    expect(emptyDraft({ parentId: "t1" }).assignee).toBe(ASSIGNED_TO_ME)
+    const draft = { ...emptyDraft(top), title: "Book the vet" }
+    expect(draftToCreate(draft, top, "u1").assignee_id).toBe("u1")
+    expect(
+      draftToCreate({ ...draft, assignee: "b1" }, top, "u1").assignee_id,
+    ).toBe("b1")
+  })
+
+  test("is left to the API, which puts it on the user, before the user is known", () => {
+    expect(toAssigneeId(ASSIGNED_TO_ME, undefined)).toBeUndefined()
+    const draft = { ...emptyDraft(top), title: "Book the vet" }
+    expect(draftToCreate(draft, top, undefined)).not.toHaveProperty(
+      "assignee_id",
+    )
   })
 })
