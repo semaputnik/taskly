@@ -550,6 +550,9 @@ def _task_entries(
     if previous_assignee != assignee:
         # `assignee_id` and `previous_assignee_id` stay as entries have always
         # had them; `assignee` and `previous_assignee` say who that is.
+        # Unreachable for a change made now — every task keeps an assignee
+        # (ADR-0015) — but kept so a row that somehow lost one still logs
+        # what happened rather than a "set" naming nobody.
         if assignee is None:
             entries.append(
                 entry(

@@ -42,7 +42,6 @@ test("My work shows only the tasks on the reader, grouped by status", async ({
     { title: "Check the summary", status: "review", assignee_id: myId },
     { title: "Migrate the pages", status: "in_progress", assignee_id: myId },
     { title: "Someday, mine", status: "backlog", assignee_id: myId },
-    { title: "Nobody's task", status: "todo" },
     {
       title: "The agent's task",
       status: "in_progress",
@@ -71,11 +70,7 @@ test("My work shows only the tasks on the reader, grouped by status", async ({
     "Order groceries",
   ])
   await expect(group(page, "Waiting")).toContainText("Wait on the landlord")
-  for (const elsewhere of [
-    "Someday, mine",
-    "Nobody's task",
-    "The agent's task",
-  ]) {
+  for (const elsewhere of ["Someday, mine", "The agent's task"]) {
     await expect(panel(page)).not.toContainText(elsewhere)
   }
 })
@@ -108,7 +103,8 @@ test("With nothing on the reader, one muted line stands in place of the panel", 
 }) => {
   await newUser(page)
   const api = await userApi(page)
-  await api.create("/tasks/", { title: "Nobody's task", status: "todo" })
+  // Every task has an assignee (ADR-0015); a parked one is not in hand.
+  await api.create("/tasks/", { title: "Someday task", status: "backlog" })
   await page.goto("/")
 
   // No heading and no rule over a count of zero: one line, and nothing else.

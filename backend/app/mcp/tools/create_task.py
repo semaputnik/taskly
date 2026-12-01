@@ -75,9 +75,11 @@ def create_task(
     refusal names which of the sent names were new.
 
     `assignee` takes `self` (this bot user), `owner` (the human who owns
-    this account), or a bot user's id — never another user's. A deleted bot
-    user takes no new task. The reporter is always this bot user; no
-    argument can set it.
+    this account), or a bot user's id — never another user's. Leaving it
+    out puts the task on `owner`, not on this bot user: every task has an
+    assignee, so name `self` to take the work on. A deleted bot user takes
+    no new task. The reporter is always this bot user; no argument can set
+    it.
 
     `recurrence` makes this the first occurrence of a series: `{"frequency":
     "daily"|"weekly"|"monthly"|"every_n_days", "interval_days": N}` (only

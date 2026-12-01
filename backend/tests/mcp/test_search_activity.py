@@ -508,24 +508,25 @@ def test_task_moved_names_both_projects(client: TestClient, db: Session) -> None
     }
 
 
-def test_task_assigned_and_unassigned_name_the_assignee(
-    client: TestClient, db: Session
-) -> None:
+def test_task_assigned_names_the_assignee(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     headers = bot_headers(
         client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
     caller = caller_for(db, headers)
+    assert caller.bot is not None
     owner_id = client.get(f"{API}/caller", headers=owner).json()["actor"]["id"]
-    task = create_task_record(client, owner, "Assign me", project_id=project_id)
+    task = create_task_record(
+        client,
+        owner,
+        "Assign me",
+        project_id=project_id,
+        assignee_id=str(caller.bot.id),
+    )
 
     r = client.patch(
         f"{API}/tasks/{task['id']}", headers=owner, json={"assignee_id": owner_id}
-    )
-    assert r.status_code == 200, r.text
-    r = client.patch(
-        f"{API}/tasks/{task['id']}", headers=owner, json={"assignee_id": None}
     )
     assert r.status_code == 200, r.text
 
@@ -534,7 +535,6 @@ def test_task_assigned_and_unassigned_name_the_assignee(
     )
     whats = _whats(result)
     assert "Assigned to owner" in whats
-    assert "Unassigned" in whats
 
 
 def test_task_status_changed_between_open_statuses_and_reopened(

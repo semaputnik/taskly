@@ -2977,10 +2977,6 @@ export type tasksReadTasksData = {
          */
         assignee_id?: string | null;
         /**
-         * Unassigned
-         */
-        unassigned?: boolean;
-        /**
          * Assigned To Bots
          */
         assigned_to_bots?: boolean;

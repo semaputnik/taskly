@@ -60,8 +60,8 @@ beside the status.
 **My work**:
 The dashboard's view of what is on the user: their tasks in To do, In
 progress, Review or Waiting whose assignee is the user themselves, grouped by
-status in the order work moves. Tasks with no assignee or on a bot user are
-not in it, and neither is Backlog; the Tasks page is where those are managed.
+status in the order work moves. Tasks on a bot user are not in it, and
+neither is Backlog; the Tasks page is where those are managed.
 The interface labels the panel "In my hands": that is this term's label on
 the page, not a second concept.
 _Avoid_: "inbox" (that is a project), "queue".
@@ -155,6 +155,16 @@ duplicates**; the user merges a group or keeps it apart, and nothing is merged
 on their behalf. Only the user renames, merges or deletes tags.
 _Avoid_: treating a tag as text copied onto each task, or as something scoped
 to a project.
+
+**Assignee**:
+Who owes the work on a task — the user, or one of their **bot users**. Every
+task has exactly one (ADR-0015). A task created without naming one is the
+user's, whoever creates it: a bot user that files a task without naming an
+assignee puts it on the user, not on itself. An assignee can be changed but
+never removed; giving a task back is assigning it to the user. A deleted bot
+user stays the assignee of what it had, until someone reassigns it.
+_Avoid_: "unassigned" (no task is), "owner" for the task's user (that word
+belongs to a **bot user**'s human), "responsible".
 
 **Reporter**:
 Who filed a task — the user, or one of their **bot users**. The interface

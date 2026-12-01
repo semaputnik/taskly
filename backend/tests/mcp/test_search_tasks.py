@@ -340,20 +340,20 @@ def test_assignee_owner_any_bot_and_nobody(client: TestClient, db: Session) -> N
     create_task_record(
         client, owner, "On bot", project_id=project_id, assignee_id=bot_id
     )
-    create_task_record(client, owner, "On nobody", project_id=project_id)
+    # Named nobody, so on the owner (ADR-0015).
+    create_task_record(client, owner, "On owner by default", project_id=project_id)
 
-    assert _titles(search_tasks_body(db, caller, assignee=SearchAssignee.OWNER)) == [
-        "On owner"
-    ]
+    assert sorted(
+        _titles(search_tasks_body(db, caller, assignee=SearchAssignee.OWNER))
+    ) == ["On owner", "On owner by default"]
     assert _titles(search_tasks_body(db, caller, assignee=SearchAssignee.ANY_BOT)) == [
         "On bot"
     ]
-    assert _titles(search_tasks_body(db, caller, assignee=SearchAssignee.NOBODY)) == [
-        "On nobody"
-    ]
     assert sorted(
         _titles(search_tasks_body(db, caller, assignee=SearchAssignee.ANY))
-    ) == ["On bot", "On nobody", "On owner"]
+    ) == ["On bot", "On owner", "On owner by default"]
+    # No "nobody" to ask for any more.
+    assert "nobody" not in {member.value for member in SearchAssignee}
 
 
 # open_only and status

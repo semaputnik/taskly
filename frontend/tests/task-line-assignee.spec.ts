@@ -34,7 +34,7 @@ async function handOver(
   expect(handed.ok()).toBe(true)
 }
 
-test("A task line names its assignee, before the project, and nobody when unassigned", async ({
+test("A task line names its assignee, before the project, and the owner by default", async ({
   page,
 }) => {
   await newUser(page)
@@ -62,7 +62,11 @@ test("A task line names its assignee, before the project, and nobody when unassi
     assignee_id: bot.id,
   })
   await handOver(page, bot, handed.id, me.id)
-  await api.create("/tasks/", { title: "Nobody's", project_id: project.id })
+  // Filed without an assignee: the owner's (ADR-0015).
+  await api.create("/tasks/", {
+    title: "Filed without one",
+    project_id: project.id,
+  })
 
   await page.goto("/tasks")
 
@@ -76,8 +80,8 @@ test("A task line names its assignee, before the project, and nobody when unassi
   await expect(taskLine(page, "Finished by the bot")).toContainText(
     /Handed over by:\s*release-bot → you.*Project:\s*Releases/,
   )
-  await expect(taskLine(page, "Nobody's")).not.toContainText(
-    /Assigned to|Handed over by/,
+  await expect(taskLine(page, "Filed without one")).toContainText(
+    /Assigned to:\s*you.*Project:\s*Releases/,
   )
 })
 

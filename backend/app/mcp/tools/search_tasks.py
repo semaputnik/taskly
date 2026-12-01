@@ -77,7 +77,6 @@ class SearchAssignee(StrEnum):
     SELF = "self"
     OWNER = "owner"
     ANY_BOT = "any_bot"
-    NOBODY = "nobody"
     ANY = "any"
 
 
@@ -225,14 +224,13 @@ def search_tasks_body(
         )
         due_before_date = resolve_date(due_before) if due_before is not None else None
         due_after_date = resolve_date(due_after) if due_after is not None else None
-        assignee_id, unassigned, assigned_to_bots = _assignee_filters(assignee, caller)
+        assignee_id, assigned_to_bots = _assignee_filters(assignee, caller)
 
         built_query = TaskQuery(
             title=query,
             project_id=project_id,
             parent_id=parent_id,
             assignee_id=assignee_id,
-            unassigned=unassigned,
             assigned_to_bots=assigned_to_bots,
             tag=tag_name,
             priority=priority,
@@ -293,20 +291,21 @@ def _effective_status(
 
 def _assignee_filters(
     assignee: SearchAssignee | None, caller: Caller
-) -> tuple[uuid.UUID | None, bool, bool]:
-    """`assignee` as the three `TaskQuery` fields it resolves to: `assignee_id`, `unassigned`, `assigned_to_bots`."""
+) -> tuple[uuid.UUID | None, bool]:
+    """
+    `assignee` as the two `TaskQuery` fields it resolves to: `assignee_id`, `assigned_to_bots`.
+    There is no "nobody" to ask for: every task has an assignee (ADR-0015).
+    """
     if assignee is None or assignee is SearchAssignee.ANY:
-        return None, False, False
+        return None, False
     if assignee is SearchAssignee.SELF:
         # Every MCP caller is a bot (`get_mcp_caller` never returns one that
         # is not): "self" names the bot the connecting token belongs to.
         assert caller.bot is not None, "an MCP caller is always a bot"
-        return caller.bot.id, False, False
+        return caller.bot.id, False
     if assignee is SearchAssignee.OWNER:
-        return caller.owner_id, False, False
-    if assignee is SearchAssignee.ANY_BOT:
-        return None, False, True
-    return None, True, False  # NOBODY
+        return caller.owner_id, False
+    return None, True  # ANY_BOT
 
 
 _PRESET_FILTERS: dict[SearchPreset, tuple[str, ...]] = {
