@@ -72,7 +72,11 @@ def resolve_task_assignee(
 ) -> crud.Assignee:
     """
     Who `assignee_id` names: the owner, or one of the owner's bot users
-    (FR-01.7) — never another user or their bot users.
+    (FR-01.7) — never another user or their bot users. Never nobody: a task
+    always has an assignee (FR-01.6, ADR-0015), so `None` is refused here,
+    for a single task and a batch alike. Creation never sends `None` — a
+    task created without one is the owner's, and `create` says so before
+    calling this.
 
     A deleted bot user takes no new tasks, but stays on the ones it already
     has (FR-08.21), so resending `current` is not a new assignment.
@@ -84,7 +88,11 @@ def resolve_task_assignee(
     left to call this for, now that `update` calls it instead (#282).
     """
     if assignee_id is None:
-        return crud.Assignee()
+        raise refusals.plain(
+            422,
+            "A task always has an assignee: assign it to yourself or to one of "
+            "your bot users instead of removing it",
+        )
     if assignee_id == caller.owner_id:
         return crud.Assignee(user_id=assignee_id)
     bot = session.get(BotUser, assignee_id)
@@ -386,8 +394,9 @@ def create(session: Session, caller: Caller, task_in: TaskCreate) -> CreateResul
     A task starts in `todo` unless `task_in.status` names another. A
     recurring task needs a due date, must be a root task, and cannot be
     created done (`_check_recurrence`). The assignee is the owner or one of
-    the owner's bot users, and a deleted bot user takes no new task
-    (`resolve_task_assignee`, FR-01.7, FR-08.21). A tag name that is not one
+    the owner's bot users, the owner when `task_in` names none, and a
+    deleted bot user takes no new task (`resolve_task_assignee`, FR-01.6,
+    FR-01.7, FR-08.21, ADR-0015). A tag name that is not one
     of the owner's yet needs the `create_tags` grant
     (`access.authorize_tag_names`), and the refusal names which names were
     new.
@@ -420,7 +429,13 @@ def create(session: Session, caller: Caller, task_in: TaskCreate) -> CreateResul
         tag_names = _unique_tag_names(task_in.tags)
         access.authorize_tag_names(session, caller, tag_names)
 
-        assignee = resolve_task_assignee(session, caller, task_in.assignee_id)
+        # Naming nobody puts the task on its owner — never on the bot user
+        # creating it (ADR-0015).
+        assignee = resolve_task_assignee(
+            session,
+            caller,
+            task_in.assignee_id if task_in.assignee_id is not None else caller.owner_id,
+        )
         _check_recurrence(
             parent_id=task_in.parent_id,
             recurrence=task_in.recurrence,

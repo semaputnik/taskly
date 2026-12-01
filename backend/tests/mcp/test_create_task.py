@@ -359,6 +359,25 @@ def test_assignee_owner_names_the_human_owner(client: TestClient, db: Session) -
     assert result["assignee_bot_user"] is None
 
 
+def test_no_assignee_puts_the_task_on_the_owner_not_the_bot(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    owner_id = my_id(client, owner)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    task = create_task_body(db, caller, title="T", project=project_id)
+    subtask = create_task_body(db, caller, title="S", parent_task_id=task["id"])
+
+    for result in (task, subtask):
+        assert result["assignee_id"] == owner_id
+        assert result["assignee_bot_user"] is None
+
+
 def test_assignee_by_another_bot_users_id(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)

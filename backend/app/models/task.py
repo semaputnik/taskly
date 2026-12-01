@@ -89,6 +89,7 @@ class TaskBulkUpdate(SQLModel):
     priority: TaskPriority | None = None
     due_date: date | None = None
     project_id: uuid.UUID | None = None
+    # As in `TaskUpdate`: `null` is refused.
     assignee_id: uuid.UUID | None = None
     add_tags: list[TagName] = []
     remove_tags: list[TagName] = []
@@ -133,14 +134,11 @@ class TaskQuery(SQLModel):
     # without fetching the whole list to find them.
     parent_id: uuid.UUID | None = None
     assignee_id: uuid.UUID | None = None
-    # The other half of the assignee filter: tasks with nobody on them.
-    unassigned: bool = False
     # Tasks on any of the owner's bot users, whichever one: the question "how
     # much is with my integrations" without asking after each of them.
     assigned_to_bots: bool = False
     # Who filed the task: the owner, or one of their bot users, named by the
-    # same id either way. It has no "unassigned" counterpart — every task has
-    # a reporter (FR-01.29).
+    # same id either way (FR-01.29).
     reporter_id: uuid.UUID | None = None
     tag: str | None = None
     # Titles that contain this text, whatever its case (FR-06.14). Only the
@@ -176,16 +174,6 @@ class TaskQuery(SQLModel):
     # query model when it is the whole of the endpoint's query.
     skip: int = Field(default=0, ge=0)
     limit: int = Field(default=100, ge=1)
-
-    @model_validator(mode="after")
-    def check_assignee(self) -> TaskQuery:
-        if self.unassigned and self.assignee_id is not None:
-            raise ValueError("Ask for an assignee or for unassigned tasks, not both")
-        if self.unassigned and self.assigned_to_bots:
-            raise ValueError(
-                "Ask for unassigned tasks or for tasks on bot users, not both"
-            )
-        return self
 
 
 class SubtaskCompletion(StrEnum):
@@ -317,6 +305,7 @@ class TaskCreate(TaskBase):
     project_id: uuid.UUID | None = None
     parent_id: uuid.UUID | None = None
     # The owner's id, or the id of one of the owner's bot users (FR-01.7).
+    # None puts the task on its owner, whoever is creating it (ADR-0015).
     assignee_id: uuid.UUID | None = None
     recurrence: Recurrence | None = None
     status: TaskStatus = TaskStatus.TODO
@@ -330,6 +319,7 @@ class TaskUpdate(SQLModel):
     priority: TaskPriority | None = None
     project_id: uuid.UUID | None = None
     # The owner's id, or the id of one of the owner's bot users (FR-01.7).
+    # `null` is refused: a task always has an assignee (ADR-0015).
     assignee_id: uuid.UUID | None = None
     status: TaskStatus | None = None
     # The task's tags in full: what is sent replaces what it had, and omitting
@@ -369,13 +359,13 @@ class Task(TaskBase, table=True):
             unique=True,
             postgresql_where=text("status <> 'done' AND deletion_id IS NULL"),
         ),
-        # One assignee at most: the owner or a bot user, never both.
+        # Exactly one assignee: the owner or a bot user, never both and never
+        # neither (FR-01.6, ADR-0015).
         CheckConstraint(
-            "assignee_id IS NULL OR assignee_bot_user_id IS NULL",
+            "(assignee_id IS NULL) <> (assignee_bot_user_id IS NULL)",
             name="task_one_assignee",
         ),
-        # Exactly one reporter, where the assignee allows neither: a task can
-        # be nobody's to do, but never nobody's doing.
+        # Exactly one reporter, in the same shape.
         CheckConstraint(
             "(reporter_id IS NULL) <> (reporter_bot_user_id IS NULL)",
             name="task_one_reporter",
@@ -408,19 +398,25 @@ class Task(TaskBase, table=True):
         foreign_key="user.id", nullable=False, ondelete="CASCADE"
     )
     # Who is responsible for the task: its owner, or one of the owner's bot
-    # users. At most one of the two is set; neither means nobody (FR-01.6).
+    # users. Exactly one of the two is set; a task created without naming one
+    # is its owner's (FR-01.6, ADR-0015).
+    #
+    # Neither key is `SET NULL`, for the reporter's reason below: a cleared
+    # column would leave the row failing its own constraint. A bot user is
+    # soft-deleted and keeps what it had (FR-08.21); the owner's deletion
+    # takes their tasks through `owner_id`.
     assignee_id: uuid.UUID | None = Field(
-        default=None, foreign_key="user.id", nullable=True, ondelete="SET NULL"
+        default=None, foreign_key="user.id", nullable=True
     )
     assignee_bot_user_id: uuid.UUID | None = Field(
-        default=None, foreign_key="botuser.id", nullable=True, ondelete="SET NULL"
+        default=None, foreign_key="botuser.id", nullable=True
     )
     # Who filed the task: its owner, or one of the owner's bot users. Exactly
     # one of the two is set — every task has an author, and a bot user's is
     # never recorded as its owner's (FR-01.29).
     #
-    # Unlike the assignee, neither can be cleared: `SET NULL` would leave the
-    # row failing its own constraint. Nor may either cascade — a bot user is
+    # Neither can be cleared: `SET NULL` would leave the row failing its own
+    # constraint. Nor may either cascade — a bot user is
     # soft-deleted and stays named on what it filed (FR-08.19), so the link is
     # never exercised by a real delete, and must not be able to take the task
     # down with it if it ever were. The owner's own deletion already takes

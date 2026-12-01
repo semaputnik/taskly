@@ -26,6 +26,7 @@ from tests.utils.accounts import (
     create_webhook_bot,
     delete_project,
     delete_task,
+    my_id,
     token_headers,
     unarchive_project,
 )
@@ -218,7 +219,7 @@ def test_a_task_leaving_ready_or_changing_while_ready_is_not_an_event(
 
     _update(client, owner, task_id, title="Renamed", priority="P1")
     _update(client, owner, task_id, status="in_progress")
-    _update(client, owner, task_id, assignee_id=None)
+    _update(client, owner, task_id, assignee_id=my_id(client, owner))
 
     assert len(outbox(db, bot["id"])) == 1
 

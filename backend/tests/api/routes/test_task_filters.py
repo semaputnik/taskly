@@ -60,17 +60,30 @@ def test_filter_by_another_users_project_is_refused(
     assert r.status_code == 404
 
 
-def test_filter_by_assignee_and_by_being_unassigned(
-    client: TestClient, db: Session
-) -> None:
+def test_filter_by_assignee(client: TestClient, db: Session) -> None:
     headers = new_user_headers(client, db)
     user_id = my_id(client, headers)
+    bot = create_bot_user(client, headers, project_ids=[], permissions={})
 
     create_task_record(client, headers, "Mine", assignee_id=user_id)
-    create_task_record(client, headers, "Nobody's")
+    create_task_record(client, headers, "Mine by default")
+    create_task_record(client, headers, "The bot's", assignee_id=bot["id"])
 
-    assert _titles(client, headers, assignee_id=user_id) == ["Mine"]
-    assert _titles(client, headers, unassigned=True) == ["Nobody's"]
+    assert sorted(_titles(client, headers, assignee_id=user_id)) == [
+        "Mine",
+        "Mine by default",
+    ]
+    assert _titles(client, headers, assignee_id=bot["id"]) == ["The bot's"]
+
+
+def test_the_unassigned_filter_is_gone(client: TestClient) -> None:
+    """
+    Every task has an assignee (ADR-0015), so there is no "nobody" to ask
+    for: the task list no longer takes the parameter.
+    """
+    r = client.get(f"{settings.API_V1_STR}/openapi.json")
+    parameters = r.json()["paths"][f"{settings.API_V1_STR}/tasks/"]["get"]["parameters"]
+    assert "unassigned" not in {parameter["name"] for parameter in parameters}
 
 
 def test_filter_by_being_on_a_bot_user(client: TestClient, db: Session) -> None:
@@ -97,7 +110,6 @@ def test_filter_by_being_on_a_bot_user(client: TestClient, db: Session) -> None:
     )
 
     create_task_record(client, headers, "Mine", assignee_id=user_id)
-    create_task_record(client, headers, "Nobody's")
     create_task_record(client, headers, "On first", assignee_id=first["id"])
     create_task_record(client, headers, "On second", assignee_id=second["id"])
 
@@ -105,33 +117,6 @@ def test_filter_by_being_on_a_bot_user(client: TestClient, db: Session) -> None:
         "On first",
         "On second",
     ]
-
-
-def test_being_on_a_bot_user_and_unassigned_at_once_is_refused(
-    client: TestClient, db: Session
-) -> None:
-    headers = new_user_headers(client, db)
-
-    r = client.get(
-        f"{settings.API_V1_STR}/tasks/",
-        headers=headers,
-        params={"assigned_to_bots": True, "unassigned": True},
-    )
-    assert r.status_code == 422
-
-
-def test_asking_for_an_assignee_and_unassigned_at_once_is_refused(
-    client: TestClient, db: Session
-) -> None:
-    headers = new_user_headers(client, db)
-    user_id = my_id(client, headers)
-
-    r = client.get(
-        f"{settings.API_V1_STR}/tasks/",
-        headers=headers,
-        params={"assignee_id": user_id, "unassigned": True},
-    )
-    assert r.status_code == 422
 
 
 def test_filter_by_tag(client: TestClient, db: Session) -> None:
@@ -665,7 +650,7 @@ def test_being_on_bot_users_and_on_one_of_them_is_allowed(
         name="the-bot",
     )
     create_task_record(client, headers, "On the bot", assignee_id=bot["id"])
-    create_task_record(client, headers, "Nobody's")
+    create_task_record(client, headers, "Mine")
 
     assert _titles(client, headers, assigned_to_bots=True, assignee_id=bot["id"]) == [
         "On the bot"

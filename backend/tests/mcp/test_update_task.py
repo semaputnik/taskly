@@ -190,7 +190,7 @@ def test_a_new_tag_name_needs_the_grant_and_names_the_new_ones(
 # --- Clear: the explicit way to empty a field --------------------------------
 
 
-def test_clear_empties_description_due_date_priority_and_assignee(
+def test_clear_empties_description_due_date_and_priority(
     client: TestClient, db: Session
 ) -> None:
     owner = create_user_headers(client, db)
@@ -215,12 +215,61 @@ def test_clear_empties_description_due_date_priority_and_assignee(
         db,
         caller,
         task_id=task["id"],
-        clear=["description", "due_date", "priority", "assignee"],
+        clear=["description", "due_date", "priority"],
     )
     assert result["description"] is None
     assert result["due_date"] is None
     assert result["priority"] is None
-    assert result["assignee_id"] is None
+    assert result["assignee_id"] == owner_id
+
+
+def test_clearing_the_assignee_is_refused(client: TestClient, db: Session) -> None:
+    """
+    A task always has an assignee (ADR-0015): `clear` no longer names it,
+    and the body says why to a caller that names it anyway.
+    """
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    task = create_task_record(client, owner, "T", project_id=project_id)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    with pytest.raises(ToolError) as exc_info:
+        update_task_body(
+            db,
+            caller,
+            task_id=task["id"],
+            clear=["assignee"],  # type: ignore[list-item]
+        )
+    message = str(exc_info.value)
+    assert "invalid_argument" in message
+    assert "always has an assignee" in message
+    assert _get(client, owner, task["id"])["assignee_id"] == my_id(client, owner)
+
+
+def test_clearing_the_assignee_over_the_protocol_is_refused(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    task = create_task_record(client, owner, "T", project_id=project_id)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    )
+
+    try:
+        call_tool(
+            client,
+            headers,
+            "update_task",
+            {"task_id": task["id"], "clear": ["assignee"]},
+        )
+        raise AssertionError("expected a refusal")
+    except ProtocolToolError as exc:
+        assert "assignee" in exc.message
+    assert _get(client, owner, task["id"])["assignee_id"] == my_id(client, owner)
 
 
 def test_sending_a_value_and_clearing_the_same_field_is_refused(

@@ -123,3 +123,41 @@ def test_search_activity_answers_over_pre_statuses_rows(
     whats = [row["what"] for row in result["entries"]]
     assert "Created" in whats
     assert "Reopened" in whats
+
+
+def test_old_assignee_removed_entries_still_read(
+    client: TestClient, db: Session
+) -> None:
+    """
+    No change can remove an assignee any more (ADR-0015), but the log keeps
+    the entries written before that: both readers still answer over them.
+    """
+    owner = create_user_headers(client, db)
+    owner_id = uuid.UUID(my_id(client, owner))
+    project_id = create_project(client, owner, "Errands")
+    task = create_task_record(client, owner, "Call the bank", project_id=project_id)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    )
+    caller = caller_for(db, headers)
+
+    _insert(
+        db,
+        owner_id,
+        uuid.UUID(task["id"]),
+        ActivityAction.TASK_UNASSIGNED,
+        {
+            "title": "Call the bank",
+            "previous_assignee_id": str(owner_id),
+            "previous_assignee": {"type": "user", "id": str(owner_id)},
+        },
+    )
+    db.commit()
+
+    r = client.get(f"{API}/activity-log/", headers=owner)
+    assert r.status_code == 200, r.text
+    [entry] = [e for e in r.json()["data"] if e["action"] == "task_unassigned"]
+    assert entry["details"]["previous_assignee_id"] == str(owner_id)
+
+    result = search_activity_body(db, caller)
+    assert "Unassigned (was owner)" in [row["what"] for row in result["entries"]]

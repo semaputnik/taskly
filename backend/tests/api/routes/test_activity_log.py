@@ -5,7 +5,12 @@ from sqlmodel import Session, col, select
 from app import activity, crud
 from app.core.config import settings
 from app.models import ActivityEntry, TaskCreate, UserCreate
-from tests.utils.accounts import create_project_record, create_task_record, my_id
+from tests.utils.accounts import (
+    create_bot_user,
+    create_project_record,
+    create_task_record,
+    my_id,
+)
 from tests.utils.user import new_user_headers
 from tests.utils.utils import random_email
 
@@ -134,22 +139,23 @@ def test_moving_a_task_is_logged_with_both_projects(
     assert entry["details"]["to_project"] == {"id": work["id"], "name": "Work"}
 
 
-def test_setting_and_removing_an_assignee_are_logged(
-    client: TestClient, db: Session
-) -> None:
+def test_changing_the_assignee_is_logged(client: TestClient, db: Session) -> None:
     headers = new_user_headers(client, db)
     me = my_id(client, headers)
+    bot_id = create_bot_user(client, headers, project_ids=[], permissions={})["id"]
     task = create_task_record(client, headers, "Call the bank")
     seen = _log(client, headers)
 
+    _patch(client, headers, task["id"], assignee_id=bot_id)
     _patch(client, headers, task["id"], assignee_id=me)
-    _patch(client, headers, task["id"], assignee_id=None)
 
-    assigned, unassigned = _log_after(client, headers, seen)
-    assert assigned["action"] == "task_assigned"
-    assert assigned["details"]["assignee_id"] == me
-    assert unassigned["action"] == "task_unassigned"
-    assert unassigned["details"]["previous_assignee_id"] == me
+    to_bot, back = _log_after(client, headers, seen)
+    assert to_bot["action"] == "task_assigned"
+    assert to_bot["details"]["assignee_id"] == bot_id
+    assert to_bot["details"]["previous_assignee_id"] == me
+    assert back["action"] == "task_assigned"
+    assert back["details"]["assignee_id"] == me
+    assert back["details"]["previous_assignee_id"] == bot_id
 
 
 def test_completing_and_reopening_a_task_are_logged(

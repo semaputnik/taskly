@@ -189,7 +189,9 @@ def test_cannot_unset_task_project(client: TestClient, db: Session) -> None:
     assert r.status_code == 400
 
 
-def test_assign_task_to_self_and_unassign(client: TestClient, db: Session) -> None:
+def test_assign_task_to_self_and_unassign_is_refused(
+    client: TestClient, db: Session
+) -> None:
     headers = new_user_headers(client, db)
     r = client.get(f"{settings.API_V1_STR}/users/me", headers=headers)
     user_id = r.json()["id"]
@@ -214,8 +216,9 @@ def test_assign_task_to_self_and_unassign(client: TestClient, db: Session) -> No
         headers=headers,
         json={"assignee_id": None},
     )
-    assert r.status_code == 200
-    assert r.json()["assignee_id"] is None
+    assert r.status_code == 422, r.text
+    r = client.get(f"{settings.API_V1_STR}/tasks/{task_id}", headers=headers)
+    assert r.json()["assignee_id"] == user_id
 
 
 def test_cannot_assign_task_to_another_user(client: TestClient, db: Session) -> None:
