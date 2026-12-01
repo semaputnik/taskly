@@ -458,7 +458,7 @@
       },
       "meta": {
         "displayName": "Meta",
-        "purpose": "Meta line, group labels, hand-off line, text links, account row, and the save cue in a record's bar."
+        "purpose": "Meta line, group labels, text links, account row, and the save cue in a record's bar."
       },
       "mono": {
         "displayName": "Figures",
@@ -576,14 +576,6 @@
       "description": "A band of task lines: mark, title, and the 13px meta line (subtasks, due day, recurrence, tags, then whose it is) with the project at the far right; hairline-divided, hover tint fading right (also the open line's tint); a missed day reads Yesterday, then N days late, then 'due' and the date.",
       "html": "<div class=\"ds-band\"><h2 class=\"ds-bh ds-late\">Overdue <span class=\"ds-n\">2</span></h2><div class=\"ds-line\"><svg viewBox=\"0 0 18 18\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" style=\"color:var(--late);flex:none\"><circle cx=\"9\" cy=\"9\" r=\"7\"/></svg><div class=\"ds-body\"><a class=\"ds-title\" href=\"#\">Renew the domain</a><div class=\"ds-meta\"><span class=\"ds-due\">3 days late</span><span>infra</span><span class=\"ds-proj\"><span class=\"ds-sq\"></span>Home</span></div></div></div><div class=\"ds-line\"><svg viewBox=\"0 0 18 18\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" style=\"color:var(--ink);flex:none\"><circle cx=\"9\" cy=\"9\" r=\"7\"/></svg><div class=\"ds-body\"><a class=\"ds-title\" href=\"#\">Draft the release notes</a><div class=\"ds-meta\"><span>2/5</span><span>Friday</span><span class=\"ds-proj\"><span class=\"ds-sq\"></span>Taskly</span></div></div></div></div>",
       "css": ":host{--page:#ffffff;--hover:#f3f4f6;--ink:#0b0e11;--ink-2:#3d444d;--ink-3:#656d76;--rule:#e6e8eb;--rule-strong:#c9cdd2;--late:#cf222e;--done:#1a7f37;--p2:#8a5c00;--p3:#0969da;font-family:-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", \"Noto Sans\", Arial, sans-serif;font-size:15px;line-height:1.45;color:var(--ink);} .ds-band{width:520px;} .ds-bh{display:flex;align-items:baseline;gap:8px;margin:0;padding-bottom:8px;border-bottom:1px solid var(--rule-strong);font-size:13px;font-weight:600;} .ds-late{color:var(--late);} .ds-n{color:var(--ink-3);font:400 12px ui-monospace, \"SF Mono\", Menlo, Consolas, monospace;} .ds-line{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--rule);} .ds-line:last-child{border-bottom:0;} .ds-line:hover{background:linear-gradient(to right,var(--hover),transparent 85%);} .ds-body{flex:1;min-width:0;} .ds-title{color:var(--ink);font-weight:500;line-height:1.375;text-decoration:none;text-underline-offset:4px;border-radius:4px;} .ds-title:hover{text-decoration:underline;} .ds-title:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in oklab,var(--ink) 50%,transparent);} .ds-meta{display:flex;gap:12px;margin-top:4px;font-size:13px;line-height:1.25;color:var(--ink-3);font-variant-numeric:tabular-nums;} .ds-due{color:var(--late);font-weight:500;} .ds-proj{margin-left:auto;display:flex;align-items:center;gap:6px;} .ds-sq{width:8px;height:8px;border-radius:2px;background:currentColor;opacity:.55;}"
-    },
-    {
-      "name": "Review Hand-off",
-      "kind": "custom",
-      "refersTo": "close-it",
-      "description": "A bot user's finished work in the owner's hands: the bot user named, and one green Close it inline.",
-      "html": "<div class=\"ds-ho\"><span><b>release-bot</b> moved this to Review 12 min ago</span><button class=\"ds-close\">Close it</button></div>",
-      "css": ":host{--page:#ffffff;--hover:#f3f4f6;--ink:#0b0e11;--ink-2:#3d444d;--ink-3:#656d76;--rule:#e6e8eb;--rule-strong:#c9cdd2;--late:#cf222e;--done:#1a7f37;--p2:#8a5c00;--p3:#0969da;font-family:-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", \"Noto Sans\", Arial, sans-serif;font-size:15px;line-height:1.45;color:var(--ink);} .ds-ho{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:13px;line-height:1.25;color:var(--ink-3);} .ds-ho b{color:var(--ink-2);font-weight:500;} .ds-close{border:0;background:none;padding:0;font:inherit;font-weight:500;color:var(--done);cursor:pointer;border-radius:4px;text-underline-offset:3px;} .ds-close:hover{text-decoration:underline;} .ds-close:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in oklab,var(--ink) 50%,transparent);}"
     },
     {
       "name": "Log Lines",
@@ -852,7 +844,7 @@
       "**Do** separate groups with a hairline and whitespace: Rule between lines, Rule Strong under a heading, 36px between sections.",
       "**Do** mark the current place by weight (ink, 600) and nothing coloured or filled; a phone's tab bar adds one short ink hairline above the label.",
       "**Do** lead every activity line with its actor, and set bot users' lines in ink and the reader's own in Ink 3.",
-      "**Do** make actions text first: a text link, an inline \"Close it\", a frameless capture line with its `C` key cap.",
+      "**Do** make actions text first: a text link, an inline \"Restore\", a frameless capture line with its `C` key cap.",
       "**Do** use the six status marks at 18px for status (22px as the title row's closing control), with priority as their colour (The Six-Mark Rule).",
       "**Do** keep a record's controls flat at rest, tint them Hover on reach, grow them to 44px under a coarse pointer, and start every edge of the column on the one gutter (36px, 16px on a phone).",
       "**Do** open records in the column beside the page with no scrim and no focus trap, and raise every notice at the top with text actions and severity as the icon's colour.",
