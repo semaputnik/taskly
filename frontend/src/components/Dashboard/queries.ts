@@ -3,6 +3,7 @@ import { type QueryClient, useQueries } from "@tanstack/react-query"
 import { OPEN_STATUSES, type OpenStatus } from "@/components/Tasks/statuses"
 import {
   activityQuery,
+  currentUserQuery,
   projectsQuery,
   tasksQuery,
   warmQuery,
@@ -85,6 +86,8 @@ export function prefetchDay(queryClient: QueryClient, since: string | null) {
   void warmQuery(queryClient, projects)
   void warmQuery(queryClient, botChangesQuery(since))
   void warmQuery(queryClient, ownChangesQuery(since))
+  // Changes names the reader in its lines.
+  void warmQuery(queryClient, currentUserQuery())
 }
 
 /**
@@ -95,6 +98,11 @@ export function prefetchDay(queryClient: QueryClient, since: string | null) {
  */
 export function useWatchDay(since: string | null) {
   useQueries({
-    queries: [...dayQueries(), botChangesQuery(since), ownChangesQuery(since)],
+    queries: [
+      ...dayQueries(),
+      botChangesQuery(since),
+      ownChangesQuery(since),
+      currentUserQuery(),
+    ],
   })
 }
