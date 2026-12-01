@@ -72,8 +72,11 @@ test("The bands take every open status but Waiting, and the sentence counts them
   await expect(today).toContainText("Check the summary")
   await expect(today).not.toContainText("Hear back today")
 
-  // Waiting has no band of its own on the day page.
-  await expect(page.getByRole("heading", { name: /Waiting/ })).toHaveCount(0)
+  // Waiting has no band of its own on the day page. (My work's own Waiting
+  // group, a level down, holds these tasks now that they are the reader's.)
+  await expect(
+    page.getByRole("heading", { level: 2, name: /Waiting/ }),
+  ).toHaveCount(0)
 
   await expect(page.getByText("5 need you.")).toBeVisible()
   // A first visit counts every change the bot users have made, and only
