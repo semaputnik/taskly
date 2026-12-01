@@ -65,6 +65,7 @@ const task = (overrides: Partial<TaskPublic> = {}): TaskPublic => ({
   status: "todo",
   due_date: "2026-09-20",
   recurrence: null,
+  assignee_id: "u1",
   ...overrides,
 })
 
