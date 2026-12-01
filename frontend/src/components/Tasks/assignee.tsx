@@ -23,6 +23,22 @@ export function assigneeFormValue(task: TaskPublic): string {
   return task.assignee_bot_user?.id ?? ASSIGNED_TO_ME
 }
 
+/**
+ * The picker's Me choice. Until the user is known there is no id to send for
+ * them, and an assignee can't be removed, so picking Me then would be
+ * dropped: it waits, disabled, and is named without an email it doesn't have
+ * yet. A draft loses nothing by it — created without an assignee, a task is
+ * the user's anyway.
+ */
+export function meOption(currentUserEmail: string | undefined): {
+  label: string
+  disabled: boolean
+} {
+  return currentUserEmail
+    ? { label: `Me (${currentUserEmail})`, disabled: false }
+    : { label: "Me", disabled: true }
+}
+
 export function useBotUsers() {
   return useQuery(botsQuery())
 }
@@ -61,6 +77,7 @@ export function AssigneeSelect({
   if (current?.deleted) {
     botOptions.push(current)
   }
+  const me = meOption(currentUserEmail)
 
   return (
     <Select onValueChange={onChange} value={value}>
@@ -72,7 +89,9 @@ export function AssigneeSelect({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={ASSIGNED_TO_ME}>Me ({currentUserEmail})</SelectItem>
+        <SelectItem value={ASSIGNED_TO_ME} disabled={me.disabled}>
+          {me.label}
+        </SelectItem>
         {botOptions.map((bot) => (
           <SelectItem key={bot.id} value={bot.id} disabled={bot.deleted}>
             <Bot className="text-muted-foreground" aria-hidden />
