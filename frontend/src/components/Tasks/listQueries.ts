@@ -51,15 +51,14 @@ function filtersQuery(search: TaskListSearch, currentUserId?: string) {
     // work is read in the activity log (ADR-0006). A chosen status narrows
     // within that rather than reaching outside it.
     status: listedStatuses(search),
-    // "Me" needs the id the API filters on, a bot user is named by its own
-    // id, and "unassigned" is a flag of its own.
+    // "Me" needs the id the API filters on, and a bot user is named by its
+    // own id. The API has no "unassigned" filter any more (ADR-0015).
     assignee_id:
       assignee === "me"
         ? currentUserId
         : assignee === "unassigned"
           ? undefined
           : assignee,
-    unassigned: assignee === "unassigned" ? true : undefined,
     // The same shape as the assignee, minus the nobody case: a bot user is
     // named by its own id, and "me" needs the id the API filters on.
     reporter_id: reporter === "me" ? currentUserId : reporter,
