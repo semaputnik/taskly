@@ -1,6 +1,7 @@
 """
-My work (FR-06.7, semaputnik/taskly#138): the tasks on the user themselves,
-grouped by status, and the hand-over a bot user made by moving one to Review.
+The hand-over (ADR-0008, semaputnik/taskly#138): a bot user's move of a task
+into Review, reported on the task as `handover` and read by its line as
+"bot user → you" (FR-06.13).
 """
 
 from datetime import datetime
@@ -20,7 +21,6 @@ from tests.utils.accounts import (
 )
 
 API = settings.API_V1_STR
-MY_WORK = ["in_progress", "review", "todo", "waiting"]
 
 Headers = dict[str, str]
 
@@ -73,51 +73,6 @@ def agent(client: TestClient, owner: Headers) -> dict[str, Any]:
         "id": bot["id"],
         "project_id": project_id,
         "headers": token_headers(client, owner, bot["id"]),
-    }
-
-
-# --- The panel's request -------------------------------------------------------
-
-
-def test_my_work_lists_only_what_is_on_the_user_most_pressing_first(
-    client: TestClient, owner: Headers, agent: dict[str, Any]
-) -> None:
-    me = my_id(client, owner)
-    _create(
-        client, owner, title="Mine, P3", assignee_id=me, status="todo", priority="P3"
-    )
-    _create(
-        client, owner, title="Mine, P1", assignee_id=me, status="todo", priority="P1"
-    )
-    _create(client, owner, title="Mine, review", assignee_id=me, status="review")
-    _create(client, owner, title="Mine, waiting", assignee_id=me, status="waiting")
-    _create(client, owner, title="Mine, backlog", assignee_id=me, status="backlog")
-    _create(client, owner, title="Mine, done", assignee_id=me, status="done")
-    _create(
-        client,
-        owner,
-        title="The agent's",
-        project_id=agent["project_id"],
-        assignee_id=agent["id"],
-        status="in_progress",
-    )
-
-    def titles(status: list[str]) -> list[str]:
-        r = client.get(
-            f"{API}/tasks/",
-            headers=owner,
-            params={"assignee_id": me, "status": status, "sort": "priority"},
-        )
-        assert r.status_code == 200, r.text
-        return [task["title"] for task in r.json()["data"]]
-
-    assert titles(["todo"]) == ["Mine, P1", "Mine, P3"]
-    assert titles(["in_progress"]) == []
-    assert set(titles(MY_WORK)) == {
-        "Mine, P1",
-        "Mine, P3",
-        "Mine, review",
-        "Mine, waiting",
     }
 
 

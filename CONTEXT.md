@@ -57,15 +57,6 @@ task onto the owner because it entered Review.
 _Avoid_: "waiting" (that is the other direction), "QA", "in review" as a flag
 beside the status.
 
-**My work**:
-The dashboard's view of what is on the user: their tasks in To do, In
-progress, Review or Waiting whose assignee is the user themselves, grouped by
-status in the order work moves. Tasks on a bot user are not in it, and
-neither is Backlog; the Tasks page is where those are managed.
-The interface labels the panel "In my hands": that is this term's label on
-the page, not a second concept.
-_Avoid_: "inbox" (that is a project), "queue".
-
 **Recurring task**:
 A task whose move to Done spawns its next occurrence as a new task, on a
 fixed-interval schedule (daily/weekly/monthly/every N days). Each occurrence

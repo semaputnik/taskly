@@ -105,7 +105,7 @@ def update_task(
     `assignee` to `owner` in the same call, with a comment (`comment_task`)
     saying what was done. The two are independent — nothing moves a task
     onto the owner because it entered Review, and a task left on the bot
-    that did the work does not reach the owner's dashboard. There is no
+    that did the work stays the bot's, not handed over. There is no
     separate hand-over tool; this is how one is done.
 
     `status` only reaches the open statuses here (`backlog`, `todo`,

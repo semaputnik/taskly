@@ -7,6 +7,8 @@ related_targets: ["src/routes/_layout.tsx","src/components/Sidebar/AppSidebar.ts
 
 # Surface brief: the app shell and the dashboard (redesign slice 1)
 
+> The In my hands panel was removed in #351.
+
 Scope: the authenticated app shell (`src/routes/_layout.tsx`, the sidebar, capture) and the
 dashboard route (`src/routes/_layout/index.tsx`), with the task row and status glyphs that every
 later slice reuses. Visitor mode: **Operate**. This brief carries the direction contract for the

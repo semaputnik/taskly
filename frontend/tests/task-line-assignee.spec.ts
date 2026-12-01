@@ -131,6 +131,7 @@ test("The day page names the hand-over, and a subtask line names its bot user on
     status: "in_progress",
     project_id: project.id,
     assignee_id: bot.id,
+    due_date: isoDay(new Date()),
   })
   await handOver(page, bot, handed.id, me.id)
   const parent = await api.create("/tasks/", {
@@ -149,9 +150,11 @@ test("The day page names the hand-over, and a subtask line names its bot user on
   await page.goto("/")
   const review = page
     .locator("section")
-    .filter({ has: page.getByRole("heading", { level: 3, name: "Review" }) })
-    // The outermost match is the whole panel; the last is the group.
-    .last()
+    .filter({ has: page.getByRole("heading", { name: /^Due today/ }) })
+    .locator("div")
+    .filter({ has: page.getByRole("link", { name: "Check the redirect map" }) })
+    // The outermost match is the row; the rest are its own lines.
+    .first()
   await expect(review).toContainText(
     /Handed over by:\s*release-bot → you.*Project:\s*Releases/,
   )

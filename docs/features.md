@@ -83,9 +83,10 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   Waiting, Done.
 - **FR-01.4a** Status and assignee are independent. Moving a task to Review
   does not assign it to the owner, and a bot user may put a task it still
-  holds into Review. A bot user that wants its finished work on the owner's
-  dashboard assigns the task to the owner as well (FR-06.7); the REST API
-  documentation records this as the convention.
+  holds into Review. A bot user that hands its finished work to the owner
+  assigns the task to the owner as well, and the task's line then reads as
+  handed over (FR-06.13); the REST API documentation records this as the
+  convention.
 - **FR-01.5** A user, or a bot user allowed to update the task, can move a task
   to any status. Closing a task is a single action from any open status (the
   checkbox), and undoing it returns the task to To do.
@@ -352,16 +353,8 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
 - **FR-06.6** Priorities are told apart by colour as well as by name: P1 red,
   P2 amber/yellow, P3 blue, and P4 (or no priority) uncoloured. A compact row
   shows its task's priority as the colour of its completion checkbox.
-- **FR-06.7** The dashboard has a **My work** panel: the user's tasks whose
-  assignee is the user themselves, in To do, In progress, Review or Waiting,
-  grouped by status in the order In progress, Review, To do, Waiting, highest
-  priority first within a group. Each group shows a few tasks and, past
-  that, a link to the task list narrowed to that status and to the user as
-  assignee. Tasks on a bot user and tasks in Backlog are not in it: the dashboard is for the work in the user's hands, and the
-  Tasks page is where everything else is managed. The interface labels the
-  panel "In my hands": that is the label of the My work term. With no tasks
-  it has no heading, only one line saying that nothing is in the user's
-  hands.
+- **FR-06.7** Removed: the dashboard's My work panel ("In my hands") was
+  taken out (#351). The number is not reused.
 - **FR-06.8** The task list shows open tasks only. A Done task is not listed
   and cannot be filtered for; completed work is read in the activity log
   (FR-10.8, ADR-0006). Open work is the list's baseline rather than a filter
@@ -377,9 +370,8 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   activity log — not told that they have no tasks.
 - **FR-06.11** The dashboard's date bands — Overdue, Due today, This week —
   take every open status except Waiting, Backlog included: a due date counts
-  whatever the task's status. Unlike My work, the bands are not narrowed to
-  the user as assignee. Waiting tasks have no band of their own: a Waiting
-  task on the user is read in My work, and one on a bot user is read on the
+  whatever the task's status. The bands are not narrowed to the user as
+  assignee. Waiting tasks have no band of their own: they are read on the
   Tasks page.
 - **FR-06.12** The dashboard opens with the date and one sentence of real
   counts: how many tasks need the user today — those in Overdue and Due

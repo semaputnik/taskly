@@ -72,11 +72,8 @@ test("The bands take every open status but Waiting, and the sentence counts them
   await expect(today).toContainText("Check the summary")
   await expect(today).not.toContainText("Hear back today")
 
-  // Waiting has no band of its own on the day page. (My work's own Waiting
-  // group, a level down, holds these tasks now that they are the reader's.)
-  await expect(
-    page.getByRole("heading", { level: 2, name: /Waiting/ }),
-  ).toHaveCount(0)
+  // Waiting has no band of its own on the day page.
+  await expect(page.getByRole("heading", { name: /Waiting/ })).toHaveCount(0)
 
   await expect(page.getByText("5 need you.")).toBeVisible()
   // A first visit counts every change the bot users have made, and only
@@ -298,8 +295,48 @@ async function botWithProject(page: Page, name: string) {
       })
       expect(response.ok()).toBe(true)
     },
+    assign: async (id: string, assigneeId: string) => {
+      const response = await page.request.patch(`${api.url}/tasks/${id}`, {
+        headers,
+        data: { assignee_id: assigneeId },
+      })
+      expect(response.ok()).toBe(true)
+    },
+    id: bot.id as string,
   }
 }
+
+test("A Changes line that names the reader waits for them, never saying someone first", async ({
+  page,
+}) => {
+  await newUser(page)
+  const api = await userApi(page)
+  const me = await (await api.get("/users/me")).json()
+  const bot = await botWithProject(page, "Triage agent")
+  const task = await bot.file("Sort the invoices")
+  await bot.assign(task.id, bot.id)
+  await bot.assign(task.id, me.id)
+  // The reader answers last, as on a hard reload where the activity log is
+  // quicker than /users/me.
+  await page.route(
+    (url) => url.pathname === "/api/v1/users/me",
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      await route.fallback()
+    },
+  )
+  await page.goto("/")
+
+  const lines = changesLog(page)
+    .getByRole("listitem")
+    .filter({ hasText: "Sort the invoices" })
+  await expect(lines.first()).toBeVisible()
+  // Read once, the moment the log is drawn, without waiting for it to
+  // change: the line already names the reader, and nothing says "someone".
+  const drawn = (await changesLog(page).textContent()) ?? ""
+  expect(drawn).toMatch(/assigned.*Sort the invoices.*to you/i)
+  expect(drawn).not.toContain("someone")
+})
 
 test("Changes lists the bot users' entries newest first, folds the reader's own into one line, and has Restore on deletions", async ({
   page,
@@ -482,15 +519,8 @@ test("A section that cannot load says so and leaves the rest of the page", async
   page,
 }) => {
   await newUser(page)
-  const api = await userApi(page)
-  const myId = (await (await api.get("/users/me")).json()).id
-  await api.create("/tasks/", {
-    title: "Water the plants",
-    status: "in_progress",
-    assignee_id: myId,
-  })
   // The activity log refuses. The Changes log and the sentence's second
-  // half read it; the bands and the reader's own work do not.
+  // half read it; the bands do not.
   let refuse = true
   await page.route(
     (url) => url.pathname === "/api/v1/activity-log/",
@@ -507,10 +537,6 @@ test("A section that cannot load says so and leaves the rest of the page", async
   await expect(alerts).toHaveText(["Changes could not be loaded. Try again"])
   await expect(page.getByText("Nothing needs you today.")).toBeVisible()
   await expect(page.getByText(/Your bot users/)).toHaveCount(0)
-  const myWork = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^In my hands/ }) })
-  await expect(myWork).toContainText("Water the plants")
 
   refuse = false
   await alerts.getByRole("button", { name: "Try again" }).click()
