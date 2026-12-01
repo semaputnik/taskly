@@ -64,7 +64,9 @@ def test_the_completed_filter_and_the_mcp_narration_agree(
         # to some other status first guarantees the batch under test is a
         # real transition, whatever status it targets.
         intermediate = (
-            TaskStatus.TODO if status is not TaskStatus.TODO else TaskStatus.WAITING
+            TaskStatus.WAITING
+            if status is not TaskStatus.WAITING
+            else TaskStatus.BACKLOG
         )
         r = client.post(
             f"{API}/tasks/bulk",

@@ -24,10 +24,11 @@ title-alone task is therefore To do, not Backlog.
 to To do**, as before. They no longer differ from a new task, so the
 exception ADR-0008 had to explain is gone rather than reversed.
 
-**The default lives in the application, not the database.** `TaskCreate.status`,
-the `Task.status` field default, and MCP's fallback name `todo`; the
-migration that introduced the column dropped its server-side default in the
-same step, so there is none to change and no migration. Existing tasks in Backlog stay where they are: the change is
+**The default lives in the application, not the database.**
+`TaskCreate.status`, the `Task.status` field default, and MCP's fallback
+name `todo`; the migration that introduced the column dropped its
+server-side default in the same step, so there is none to change and no
+migration. Existing tasks in Backlog stay where they are: the change is
 about where a new task lands, not a judgement on the ones already parked.
 
 ## Consequences

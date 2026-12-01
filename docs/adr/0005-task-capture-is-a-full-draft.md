@@ -1,5 +1,7 @@
 # Task capture is a full draft, committed in one request
 
+> Amended by ADR-0014: the status default is now To do, not Backlog.
+
 Capture (semaputnik/taskly#63) replaced the Add Task dialog with the task's own
 panel, opened before the record exists and showing only the title. Everything
 else appeared after Enter had created the task, and each property was then
