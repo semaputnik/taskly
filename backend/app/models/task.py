@@ -469,7 +469,8 @@ class TaskPublic(TaskBase):
     tags: list[str] = []
     # Whoever the task is assigned to: the owner, or a bot user. When it is a
     # bot user, `assignee_bot_user` says which, and whether it is deleted.
-    assignee_id: uuid.UUID | None = None
+    # Always set: every task has an assignee (ADR-0015).
+    assignee_id: uuid.UUID
     assignee_bot_user: BotUserRef | None = None
     # Who filed the task, in the same shape as the assignee, and always set.
     # Read-only: it names who made the request that created the task, and no

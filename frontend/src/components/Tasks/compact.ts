@@ -83,10 +83,12 @@ export function subtaskProgress(
  * Whose a task is: "you" for the owner, the bot user's name, or, for a task
  * the owner holds in Review because a bot user handed it over, that bot
  * user's name, an arrow and "you". A deleted bot user is named all the same
- * (FR-08.19). Nobody for an unassigned task.
+ * (FR-08.19).
  *
  * A bot user's id is also in `assignee_id`, so the owner is the task with an
- * assignee id and no bot user.
+ * assignee id and no bot user. Every task has an assignee (ADR-0015); nothing
+ * is said only when the caller did not pass the assignee at all, as a line
+ * built from part of a task may not.
  */
 function describeAssignee(
   task: Pick<
@@ -97,7 +99,7 @@ function describeAssignee(
   if (task.assignee_bot_user) {
     return { text: task.assignee_bot_user.name, handover: false }
   }
-  if (!task.assignee_id) return null
+  if (task.assignee_id === undefined) return null
   if (task.status === "review" && task.handover) {
     return {
       text: `${task.handover.bot_user.name} → you`,

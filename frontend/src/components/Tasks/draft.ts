@@ -8,18 +8,26 @@ import type { Recurrence, TaskCreate, TaskPriority } from "../../client"
  * can be read and tested apart from the panel that shows it.
  */
 
-// The assignee as the property row holds it: nobody, the user, or a bot
-// user's own id.
-export const UNASSIGNED = "unassigned"
+// The assignee as the property row holds it: the user, or a bot user's own
+// id. There is no nobody: every task has an assignee (ADR-0015).
 export const ASSIGNED_TO_ME = "me"
 
-/** The `assignee_id` the API takes for an assignee as the row holds it. */
+// What a draft kept before ADR-0015 may still hold for "nobody". It is read
+// as the user, not thrown away with the words written beside it.
+const LEGACY_UNASSIGNED = "unassigned"
+
+/**
+ * The `assignee_id` the API takes for an assignee as the row holds it, or
+ * nothing to send while the user's own id is not known yet. Never null: the
+ * API refuses removing an assignee, and a task created without one is the
+ * user's anyway.
+ */
 export function toAssigneeId(
   value: string | undefined,
   currentUserId: string | undefined,
-): string | null {
-  if (!value || value === UNASSIGNED) return null
-  return value === ASSIGNED_TO_ME ? (currentUserId ?? null) : value
+): string | undefined {
+  if (!value || value === ASSIGNED_TO_ME) return currentUserId
+  return value
 }
 
 /** The properties a task has from creation, as the property rows edit them. */
@@ -51,7 +59,7 @@ export function emptyDraft(target: DraftTarget): TaskDraft {
     project_id: target.projectId,
     due_date: null,
     priority: null,
-    assignee: UNASSIGNED,
+    assignee: ASSIGNED_TO_ME,
     tags: [],
     recurrence: null,
   }
@@ -67,12 +75,14 @@ export function draftToCreate(
   currentUserId: string | undefined,
 ): TaskCreate {
   const description = draft.description.trim()
+  const assigneeId = toAssigneeId(draft.assignee, currentUserId)
   const body: TaskCreate = {
     title: draft.title.trim(),
     description: description || null,
     due_date: draft.due_date,
     priority: draft.priority,
-    assignee_id: toAssigneeId(draft.assignee, currentUserId),
+    // Left out until the user is known: the API puts the task on them.
+    ...(assigneeId === undefined ? {} : { assignee_id: assigneeId }),
     tags: draft.tags,
   }
   if (target.parentId) return { ...body, parent_id: target.parentId }
@@ -229,7 +239,7 @@ export function readKeptDraft(
   return {
     title,
     description,
-    assignee,
+    assignee: assignee === LEGACY_UNASSIGNED ? ASSIGNED_TO_ME : assignee,
     due_date: due,
     priority: priority as TaskPriority | null,
     tags,

@@ -304,9 +304,14 @@ export function TaskProperties({ task }: { task: TaskPublic }) {
   const save = (patch: Partial<TaskFields>) => {
     const { assignee, ...rest } = patch
     const body: TaskUpdate = { ...rest }
-    if (assignee !== undefined) {
-      body.assignee_id = toAssigneeId(assignee, currentUser?.id)
-    }
+    // Nothing to send for "me" until the user is known: an assignee can be
+    // changed but never removed, so null would be refused.
+    const assigneeId =
+      assignee === undefined
+        ? undefined
+        : toAssigneeId(assignee, currentUser?.id)
+    if (assigneeId !== undefined) body.assignee_id = assigneeId
+    if (Object.keys(body).length === 0) return
     void update.save(body)
   }
 

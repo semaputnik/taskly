@@ -309,15 +309,6 @@ describe("the meta line", () => {
       expect(assignee(line)).toMatchObject({ text: "you", handover: false })
     })
 
-    test("names nobody when the task is unassigned", () => {
-      const line = metaLine(
-        { ...bare, assignee_id: null, assignee_bot_user: null },
-        { today: TODAY },
-      )
-      expect(assignee(line)).toBeUndefined()
-      expect(metaLine(bare, { today: TODAY }).facts).toEqual([])
-    })
-
     test("comes after the due day and tags, before the project", () => {
       const line = metaLine(
         {

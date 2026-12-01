@@ -1742,7 +1742,7 @@ export type TaskPublic = {
     /**
      * Assignee Id
      */
-    assignee_id?: string | null;
+    assignee_id: string;
     assignee_bot_user?: BotUserRef | null;
     /**
      * Reporter Id

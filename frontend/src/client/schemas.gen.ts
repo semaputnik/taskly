@@ -2967,15 +2967,8 @@ export const TaskPublicSchema = {
             default: []
         },
         assignee_id: {
-            anyOf: [
-                {
-                    type: 'string',
-                    format: 'uuid'
-                },
-                {
-                    type: 'null'
-                }
-            ],
+            type: 'string',
+            format: 'uuid',
             title: 'Assignee Id'
         },
         assignee_bot_user: {
@@ -3058,7 +3051,8 @@ export const TaskPublicSchema = {
         'title',
         'id',
         'status',
-        'project_id'
+        'project_id',
+        'assignee_id'
     ],
     title: 'TaskPublic'
 } as const;
