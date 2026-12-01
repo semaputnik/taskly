@@ -52,7 +52,9 @@ def test_create_task(db: Session) -> None:
     assert task.status is TaskStatus.TODO
     assert task.project_id == inbox.id
     assert task.owner_id == user.id
-    assert task.assignee_id is None
+    # Named nobody, so the owner's (ADR-0015).
+    assert task.assignee_id == user.id
+    assert task.assignee_bot_user_id is None
 
 
 def test_create_task_with_no_priority_stays_unset(db: Session) -> None:

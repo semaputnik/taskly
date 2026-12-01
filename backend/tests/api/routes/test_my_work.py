@@ -93,7 +93,6 @@ def test_my_work_lists_only_what_is_on_the_user_most_pressing_first(
     _create(client, owner, title="Mine, waiting", assignee_id=me, status="waiting")
     _create(client, owner, title="Mine, backlog", assignee_id=me, status="backlog")
     _create(client, owner, title="Mine, done", assignee_id=me, status="done")
-    _create(client, owner, title="Nobody's", status="todo")
     _create(
         client,
         owner,

@@ -160,4 +160,4 @@ def test_old_assignee_removed_entries_still_read(
     assert entry["details"]["previous_assignee_id"] == str(owner_id)
 
     result = search_activity_body(db, caller)
-    assert "Unassigned (was owner)" in [row["what"] for row in result["entries"]]
+    assert "Unassigned" in [row["what"] for row in result["entries"]]

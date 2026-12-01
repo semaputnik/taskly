@@ -406,6 +406,7 @@ def test_one_request_with_several_changes_writes_an_entry_for_each(
 ) -> None:
     headers = new_user_headers(client, db)
     work = create_project_record(client, headers, "Work")
+    bot_id = create_bot_user(client, headers, project_ids=[], permissions={})["id"]
     task = create_task_record(client, headers, "Print the report")
     seen = _log(client, headers)
 
@@ -415,7 +416,7 @@ def test_one_request_with_several_changes_writes_an_entry_for_each(
         task["id"],
         title="Print the quarterly report",
         project_id=work["id"],
-        assignee_id=my_id(client, headers),
+        assignee_id=bot_id,
         status="done",
     )
 
