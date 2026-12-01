@@ -180,7 +180,7 @@ def test_a_subtask_naming_its_own_project_is_refused(
 # --- Status -------------------------------------------------------------------
 
 
-def test_status_defaults_to_backlog(client: TestClient, db: Session) -> None:
+def test_status_defaults_to_to_do(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     headers = bot_headers(
@@ -189,6 +189,33 @@ def test_status_defaults_to_backlog(client: TestClient, db: Session) -> None:
     caller = caller_for(db, headers)
 
     result = create_task_body(db, caller, title="T", project=project_id)
+    assert result["status"] == "todo"
+
+
+def test_a_subtask_status_defaults_to_to_do(client: TestClient, db: Session) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    root = create_task_record(client, owner, "Root", project_id=project_id)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    result = create_task_body(db, caller, title="Sub", parent_task_id=root["id"])
+    assert result["status"] == "todo"
+
+
+def test_backlog_can_still_be_named(client: TestClient, db: Session) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    result = create_task_body(
+        db, caller, title="T", project=project_id, status=TaskStatus.BACKLOG
+    )
     assert result["status"] == "backlog"
 
 

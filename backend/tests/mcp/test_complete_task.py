@@ -117,7 +117,7 @@ def test_closing_a_parent_with_open_subtasks_is_refused_naming_them(
     assert child["id"][:8] in message
     assert "complete" in message
     assert "leave_uncompleted" in message
-    assert _get(client, owner, root["id"])["status"] == "backlog"
+    assert _get(client, owner, root["id"])["status"] == "todo"
 
 
 def test_answering_complete_closes_the_subtasks_too(
@@ -320,7 +320,7 @@ def test_a_comment_without_the_grant_is_refused_by_name_before_anything_closes(
     assert "permission_not_granted" in message
     assert "add comments" in message
 
-    assert _get(client, owner, task["id"])["status"] == "backlog"
+    assert _get(client, owner, task["id"])["status"] == "todo"
     assert _comments(client, owner, task["id"]) == []
 
 

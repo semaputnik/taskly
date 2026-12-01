@@ -551,7 +551,7 @@ def test_compact_row_shape_and_subtask_counts(client: TestClient, db: Session) -
     [row] = result["tasks"]
     assert row == {
         "id": root["id"].replace("-", "")[:8],
-        "status": "backlog",
+        "status": "todo",
         "priority": "P2",
         "due_date": str(TOMORROW),
         "title": "Root",

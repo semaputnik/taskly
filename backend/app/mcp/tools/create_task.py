@@ -66,8 +66,8 @@ def create_task(
     like any other project. `parent_task_id` takes a full id or the short
     prefix a compact line's own `id` prints, and makes this a subtask, which
     always takes its parent's project — naming `project` alongside it is
-    refused rather than picked between. A task starts in `backlog` unless
-    `status` names another.
+    refused rather than picked between. A task starts in `todo` unless
+    `status` names another; `backlog` parks it for later.
 
     `due_date` takes an ISO date, `today`, `tomorrow`, or `+<count>d`, read
     against the server's own date. `tags` are applied by name; a name that
@@ -151,7 +151,7 @@ def create_task_body(
             parent_id=parent_id,
             assignee_id=assignee_id,
             recurrence=recurrence,
-            status=status if status is not None else TaskStatus.BACKLOG,
+            status=status if status is not None else TaskStatus.TODO,
         )
         result = tasks.create(session, caller, task_in)
     except Refusal as exc:

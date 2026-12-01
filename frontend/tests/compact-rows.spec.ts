@@ -203,9 +203,9 @@ test("A kept task's status mark carries its priority's hue, and is not a control
   // Read-only: the mark says the status, and there is nothing to tick.
   await expect(page.getByRole("checkbox")).toHaveCount(0)
   await expect(
-    page.getByRole("img", { name: "Backlog, priority P1" }),
+    page.getByRole("img", { name: "To do, priority P1" }),
   ).toHaveClass(/text-priority-p1/)
   await expect(
-    page.getByRole("img", { name: "Backlog, priority P4" }),
+    page.getByRole("img", { name: "To do, priority P4" }),
   ).not.toHaveClass(/text-priority/)
 })

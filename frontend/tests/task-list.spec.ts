@@ -57,8 +57,8 @@ test("The page says how much is open, in Backlog, on bot users and overdue", asy
   const api = await userApi(page)
   const project = await api.create("/projects/", { name: "Releases" })
   const bot = await seedBot(page, "release-bot", [project.id])
-  await api.create("/tasks/", { title: "Plain backlog" })
-  await api.create("/tasks/", { title: "Another backlog" })
+  await api.create("/tasks/", { title: "Plain backlog", status: "backlog" })
+  await api.create("/tasks/", { title: "Another backlog", status: "backlog" })
   await api.create("/tasks/", {
     title: "Late",
     status: "todo",

@@ -74,11 +74,13 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   decision. Waiting means the task is open but its next move belongs to
   someone or something other than the owner. Review means the doer has
   finished and the next move is the owner's: check the work and close it, or
-  send it back; it is how a bot user hands work over. A new task is Backlog
-  unless it is created with another status, in the interface and the REST API
-  alike. The statuses are fixed; a user cannot define their own (ADR-0004,
-  ADR-0008). Wherever the interface lists them, the order is Backlog, To do,
-  In progress, Review, Waiting, Done.
+  send it back; it is how a bot user hands work over. A new task is To do
+  unless it is created with another status, in the interface, the REST API
+  and MCP alike, subtasks included; a task is in Backlog only when someone
+  moves it there or creates it there by name (ADR-0014). The statuses are
+  fixed; a user cannot define their own (ADR-0004, ADR-0008). Wherever the
+  interface lists them, the order is Backlog, To do, In progress, Review,
+  Waiting, Done.
 - **FR-01.4a** Status and assignee are independent. Moving a task to Review
   does not assign it to the owner, and a bot user may put a task it still
   holds into Review. A bot user that wants its finished work on the owner's
@@ -160,11 +162,11 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
 - **FR-01.14** Moving a recurring task to Done creates its next occurrence as
   a new task, which starts as To do. The new task copies the done one's fields
   (title, description, priority, assignee, tags) and its subtask tree, with
-  every subtask To do. The next occurrence starts in To do, not Backlog:
-  the decision to do the work was made when the series was set up. Comments
-  and attachments are not copied — they belong to the occurrence that was
-  done. Moving an occurrence between open statuses never creates an
-  occurrence.
+  every subtask To do, whatever status the done ones were in, Backlog
+  included: the decision to do the work was made when the series was set
+  up. Comments and attachments are not copied — they belong to the
+  occurrence that was done. Moving an occurrence between open statuses
+  never creates an occurrence.
 - **FR-01.15** The next occurrence's due date is the done occurrence's due
   date plus the recurrence interval — a fixed schedule, independent of when
   the occurrence was actually done.
@@ -534,9 +536,9 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   `project` lands in the Inbox, which has to be in the bot user's scope
   like any other project (FR-05.4); naming `parent_task_id` makes a
   subtask, which always takes its parent's project, and naming `project`
-  alongside it is refused; a task starts in `backlog` unless `status`
-  names another; `recurrence` (FR-01.13) needs a due date, a root task,
-  and is refused on one created `done`. `assignee` takes `self` (this bot
+  alongside it is refused; a task starts in `todo` unless `status`
+  names another (`backlog` parks it for later); `recurrence` (FR-01.13)
+  needs a due date, a root task, and is refused on one created `done`. `assignee` takes `self` (this bot
   user), `owner` (the account's human), or a bot user's id (FR-01.7); a
   bot user not the account's own, or deleted, is refused (FR-08.21). The
   reporter is always this bot user, and no argument sets it (FR-01.29).
@@ -917,8 +919,10 @@ Taskly calls a bot user back when there is something for it to act on
 
 - **FR-11.4** A task becomes **ready** for a bot user when it comes to be in
   To do with that bot user as its assignee: created so, assigned while in To
-  do, or moved to To do while assigned. The task webhook is called once per
-  task that becomes ready, whoever made the change — the user, another bot
+  do, or moved to To do while assigned. A task created for a bot user with
+  no status named is created in To do (FR-01.4), so it is ready at once; one
+  created in Backlog is not. The task webhook is called once per task that
+  becomes ready, whoever made the change — the user, another bot
   user, or a bulk action over many tasks, which is one event per task.
 - **FR-11.5** A change made by the bot user itself never calls its own
   webhooks. A task leaving the ready state, a restore from the activity log

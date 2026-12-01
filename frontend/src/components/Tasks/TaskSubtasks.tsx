@@ -115,7 +115,7 @@ function SubtaskLine({
 /**
  * The line at the end of the list that adds a child.
  *
- * Enter creates it right there with defaults — Backlog, the parent's project
+ * Enter creates it right there with defaults — To do, the parent's project
  * and nothing else — the line appears above and the field stays for the next
  * one; nothing opens. A refusal hands the title back. The child holds no
  * project of its own: it belongs to the project of its root task (FR-02.4).

@@ -101,9 +101,9 @@ def create_task(*, session: SessionDep, caller: CallerDep, task_in: TaskCreate) 
     Create a task, or a subtask of one. A task created without a project lands
     in the Inbox; a subtask follows its parent's project instead.
 
-    A task starts in `backlog` unless the request names another status. A task
+    A task starts in `todo` unless the request names another status. A task
     created with a recurrence is the first occurrence of its series; the
-    occurrences after it start in `todo`.
+    occurrences after it start in `todo` too.
 
     A bot user creates only where its scope reaches — the Inbox included, which
     has to be in its scope like any other project. It applies its owner's tags

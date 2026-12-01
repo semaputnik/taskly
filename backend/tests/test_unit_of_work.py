@@ -190,6 +190,9 @@ def test_an_act_that_stages_two_deliveries_wakes_the_loop_once(
         date(2026, 3, 2),
         project_id=project_id,
         assignee_id=doer["id"],
+        # Backlog, so filing it readies nothing and wakes nothing: every
+        # wake-up counted below is the act's own.
+        status="backlog",
     )
 
     result = call_tool(

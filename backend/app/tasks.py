@@ -383,7 +383,7 @@ def create(session: Session, caller: Caller, task_in: TaskCreate) -> CreateResul
     parent's own project, and naming `project_id` alongside `parent_id` is
     refused rather than picked between.
 
-    A task starts in `backlog` unless `task_in.status` names another. A
+    A task starts in `todo` unless `task_in.status` names another. A
     recurring task needs a due date, must be a root task, and cannot be
     created done (`_check_recurrence`). The assignee is the owner or one of
     the owner's bot users, and a deleted bot user takes no new task
