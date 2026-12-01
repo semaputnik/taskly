@@ -72,11 +72,8 @@ test("The bands take every open status but Waiting, and the sentence counts them
   await expect(today).toContainText("Check the summary")
   await expect(today).not.toContainText("Hear back today")
 
-  // Waiting has no band of its own on the day page. (My work's own Waiting
-  // group, a level down, holds these tasks now that they are the reader's.)
-  await expect(
-    page.getByRole("heading", { level: 2, name: /Waiting/ }),
-  ).toHaveCount(0)
+  // Waiting has no band of its own on the day page.
+  await expect(page.getByRole("heading", { name: /Waiting/ })).toHaveCount(0)
 
   await expect(page.getByText("5 need you.")).toBeVisible()
   // A first visit counts every change the bot users have made, and only
@@ -482,15 +479,8 @@ test("A section that cannot load says so and leaves the rest of the page", async
   page,
 }) => {
   await newUser(page)
-  const api = await userApi(page)
-  const myId = (await (await api.get("/users/me")).json()).id
-  await api.create("/tasks/", {
-    title: "Water the plants",
-    status: "in_progress",
-    assignee_id: myId,
-  })
   // The activity log refuses. The Changes log and the sentence's second
-  // half read it; the bands and the reader's own work do not.
+  // half read it; the bands do not.
   let refuse = true
   await page.route(
     (url) => url.pathname === "/api/v1/activity-log/",
@@ -507,10 +497,6 @@ test("A section that cannot load says so and leaves the rest of the page", async
   await expect(alerts).toHaveText(["Changes could not be loaded. Try again"])
   await expect(page.getByText("Nothing needs you today.")).toBeVisible()
   await expect(page.getByText(/Your bot users/)).toHaveCount(0)
-  const myWork = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^In my hands/ }) })
-  await expect(myWork).toContainText("Water the plants")
 
   refuse = false
   await alerts.getByRole("button", { name: "Try again" }).click()

@@ -1,16 +1,14 @@
-import type { QueryClient } from "@tanstack/react-query"
+import { type QueryClient, useQueries } from "@tanstack/react-query"
 
 import { OPEN_STATUSES, type OpenStatus } from "@/components/Tasks/statuses"
 import {
   activityQuery,
-  currentUserQuery,
   projectsQuery,
   tasksQuery,
   warmQuery,
 } from "@/lib/serverState"
 import { LOG_LINES, PREVIEW_ROWS } from "./shared"
 import { inAWeek, today, tomorrow } from "./when"
-import { MY_WORK_GROUPS, MY_WORK_PREVIEW } from "./work"
 
 /**
  * Every request the day page makes, and nothing that draws it. Kept apart
@@ -73,17 +71,6 @@ export const botChangesQuery = (since: string | null) =>
 export const ownChangesQuery = (since: string | null) =>
   activityQuery({ by_user: true, since: since ?? undefined, limit: 1 })
 
-/** My work's requests, one per group, so each knows its own count. */
-export const myWorkQueries = (userId: string) =>
-  MY_WORK_GROUPS.map(({ status }) =>
-    tasksQuery({
-      assignee_id: userId,
-      status: [status],
-      sort: "priority",
-      limit: MY_WORK_PREVIEW,
-    }),
-  )
-
 /**
  * Start every request the day page will make, without waiting on any of
  * them: what is already cached is left alone, so a later navigation that
@@ -98,10 +85,16 @@ export function prefetchDay(queryClient: QueryClient, since: string | null) {
   void warmQuery(queryClient, projects)
   void warmQuery(queryClient, botChangesQuery(since))
   void warmQuery(queryClient, ownChangesQuery(since))
-  // My work is the reader's own, so it waits on knowing who they are.
-  void warmQuery(queryClient, currentUserQuery()).then((user) => {
-    if (!user) return
-    for (const query of myWorkQueries(user.id))
-      void warmQuery(queryClient, query)
+}
+
+/**
+ * Watch the day page's requests from the page, outside the sections'
+ * boundary: each answer re-renders the page, and the sections come in with
+ * that render. Left to resume on their own, React holds a boundary's content
+ * back until 300ms after its skeleton was drawn.
+ */
+export function useWatchDay(since: string | null) {
+  useQueries({
+    queries: [...dayQueries(), botChangesQuery(since), ownChangesQuery(since)],
   })
 }
