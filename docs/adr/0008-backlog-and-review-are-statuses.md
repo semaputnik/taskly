@@ -1,5 +1,9 @@
 # Backlog and Review are statuses, not flags
 
+> Amended by ADR-0014: a new task now starts in To do, not Backlog. Only the
+> paragraph "Backlog is the default, and recurring work skips it" is
+> superseded; the rest holds unchanged.
+
 Four statuses (ADR-0004) left two situations with no name. A task the owner
 had written down but not decided to do sat in To do beside the ones they had,
 so To do stopped meaning anything. And a bot user that had finished a task had

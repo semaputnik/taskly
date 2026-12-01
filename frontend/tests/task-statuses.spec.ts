@@ -109,7 +109,7 @@ test("Completing sends done, takes the row away, and undoes to To do", async ({
   }
 })
 
-test("A task captured from the interface starts in Backlog", async ({
+test("A task captured from the interface starts in To do", async ({
   page,
 }) => {
   await newUser(page)
@@ -124,9 +124,9 @@ test("A task captured from the interface starts in Backlog", async ({
   )
   await title.fill("Book the dentist")
   await title.press("Enter")
-  expect((await (await created).json()).status).toBe("backlog")
+  expect((await (await created).json()).status).toBe("todo")
 
-  await expect(mark(page, "Book the dentist", "Backlog")).toBeVisible()
+  await expect(mark(page, "Book the dentist", "To do")).toBeVisible()
 })
 
 test("A status is changed in the panel, and the line's mark follows", async ({
@@ -136,13 +136,13 @@ test("A status is changed in the panel, and the line's mark follows", async ({
   await seed(page, [{ title: "Call the bank" }])
   await page.goto("/tasks")
 
-  await expect(mark(page, "Call the bank", "Backlog")).toBeVisible()
+  await expect(mark(page, "Call the bank", "To do")).toBeVisible()
   await row(page, "Call the bank")
     .getByRole("link", { name: "Call the bank" })
     .click()
   const panel = page.getByRole("complementary", { name: "Call the bank" })
   const select = panel.getByRole("combobox", { name: "Status" })
-  await expect(select).toContainText("Backlog")
+  await expect(select).toContainText("To do")
   await select.click()
   // Every status, in the order work moves.
   await expect(page.getByRole("option")).toHaveText([

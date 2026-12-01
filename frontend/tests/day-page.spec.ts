@@ -188,7 +188,7 @@ test("The capture line makes the task at once, and the key still opens the draft
   const api = await userApi(page)
   const tasks = (await (await api.get("/tasks/")).json()).data
   expect(tasks).toHaveLength(1)
-  expect(tasks[0]).toMatchObject({ title: "Call the bank", status: "backlog" })
+  expect(tasks[0]).toMatchObject({ title: "Call the bank", status: "todo" })
   const projects = (await (await api.get("/projects/")).json()).data
   expect(tasks[0].project_id).toBe(
     projects.find((project: { is_inbox: boolean }) => project.is_inbox).id,

@@ -36,8 +36,9 @@ _Avoid_: "not completed", "incomplete", "active".
 An open status for a task the user has written down but not yet decided to
 do; To do is that decision. Open like any other: its due date counts, it keeps
 its parent from Done, and a recurring task in it is its series' one open
-occurrence. Every new task starts here unless it is created with another
-status; the next occurrence of a recurring task starts in To do instead.
+occurrence. A task gets here only by being moved here or created here by
+name: a new task starts in To do unless it is created with another status
+(ADR-0014).
 _Avoid_: "someday", "icebox", "not started" (To do is also not started).
 
 **Waiting**:
