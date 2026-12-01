@@ -60,13 +60,20 @@ from app.refusals import Refusal
 # What `clear` may name: every field a task can be emptied of, plus
 # `recurrence`, whose "empty" is not a blank value but the series stopping —
 # the task stops recurring, and no occurrence after this one ever comes.
-# `title` and `status` cannot be named here (a task always has both; emptying
-# either would reach the database as a value it refuses), `project` cannot
-# either (a task must belong to one), and `tags` already has its own way to
-# go empty — sending it as `[]` — so neither joins this list.
-ClearableField = Literal[
-    "description", "due_date", "priority", "assignee", "recurrence"
-]
+# `title`, `status` and `assignee` cannot be named here (a task always has
+# all three, ADR-0015 for the assignee; emptying one would reach the database
+# as a value it refuses), `project` cannot either (a task must belong to
+# one), and `tags` already has its own way to go empty — sending it as `[]`
+# — so neither joins this list.
+ClearableField = Literal["description", "due_date", "priority", "recurrence"]
+
+# Said when `clear` names `assignee` anyway. The protocol's own argument
+# validation refuses that before the body runs; the body says it too, for a
+# caller that reaches it directly.
+_ASSIGNEE_NOT_CLEARABLE = (
+    "A task always has an assignee, so `assignee` cannot be cleared. Set it "
+    "to `owner` to hand the task back, or to another bot user's id."
+)
 
 
 @mcp_server.tool(
@@ -98,7 +105,7 @@ def update_task(
     `assignee` to `owner` in the same call, with a comment (`comment_task`)
     saying what was done. The two are independent — nothing moves a task
     onto the owner because it entered Review, and a task left on the bot
-    that did the work does not reach the owner's dashboard. There is no
+    that did the work stays the bot's, not handed over. There is no
     separate hand-over tool; this is how one is done.
 
     `status` only reaches the open statuses here (`backlog`, `todo`,
@@ -116,8 +123,10 @@ def update_task(
 
     `assignee` takes `self` (this bot user), `owner` (the human who owns
     this account), or a bot user's id — never another user's, and never the
-    reporter, which no argument here reaches. A deleted bot user keeps the
-    tasks already on it but takes no new one.
+    reporter, which no argument here reaches. A task always has an
+    assignee, so it cannot be cleared: set it to `owner` to give a task
+    back. A deleted bot user keeps the tasks already on it but takes no new
+    one.
 
     `tags` replaces the task's tags wholesale, the same way the REST API
     does: sending some tags drops every tag not sent, and sending `[]`
@@ -151,14 +160,14 @@ def update_task(
     subtask — can recur; each refused the same way `create_task`'s own
     recurrence is.
 
-    `description`, `due_date`, `priority`, `assignee` and `recurrence` are
-    the only fields an explicit `clear` can empty, by naming them; sending
-    one of them a value and naming it in `clear` at once is refused.
-    Clearing `recurrence` is how a task stops recurring — the occurrences
-    after this one never come — whether or not it had a schedule to begin
-    with. Nothing else here can be emptied this way: a task always has a
-    title, a status, and a project, and `tags` already goes empty by being
-    sent as `[]`.
+    `description`, `due_date`, `priority` and `recurrence` are the only
+    fields an explicit `clear` can empty, by naming them; sending one of
+    them a value and naming it in `clear` at once is refused. Clearing
+    `recurrence` is how a task stops recurring — the occurrences after this
+    one never come — whether or not it had a schedule to begin with.
+    Nothing else here can be emptied this way: a task always has a title, a
+    status, an assignee and a project, and `tags` already goes empty by
+    being sent as `[]`.
 
     Returns the updated task in full.
     """
@@ -200,12 +209,13 @@ def update_task_body(
 ) -> dict[str, Any]:
     """`update_task`'s own body (#302): callable directly, with any session and any `Caller`, with no protocol in between."""
     cleared = set(clear or [])
+    if "assignee" in cleared:
+        refuse("invalid_argument", _ASSIGNEE_NOT_CLEARABLE)
     _refuse_conflicting_clears(
         cleared,
         description=description,
         due_date=due_date,
         priority=priority,
-        assignee=assignee,
         recurrence=recurrence,
     )
     if status == TaskStatus.DONE:
@@ -237,8 +247,6 @@ def update_task_body(
             fields["project_id"] = resolve_project_id(session, caller, project)
         if assignee is not None:
             fields["assignee_id"] = resolve_assignee(caller, assignee)
-        elif "assignee" in cleared:
-            fields["assignee_id"] = None
         if status is not None:
             fields["status"] = status
         if tags is not None:
@@ -284,7 +292,6 @@ def _refuse_conflicting_clears(
     description: str | None,
     due_date: str | None,
     priority: TaskPriority | None,
-    assignee: str | None,
     recurrence: Recurrence | None,
 ) -> None:
     """
@@ -295,7 +302,6 @@ def _refuse_conflicting_clears(
         "description": description is not None,
         "due_date": due_date is not None,
         "priority": priority is not None,
-        "assignee": assignee is not None,
         "recurrence": recurrence is not None,
     }
     conflicts = sorted(name for name in cleared if sent.get(name))

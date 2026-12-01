@@ -7,8 +7,8 @@ import { ActorLabel } from "@/components/Activity/ActorLabel"
 import { useRestoreDeletion } from "@/components/Activity/RestoreDeletion"
 import { ME } from "@/components/Activity/words"
 import { Skeleton } from "@/components/ui/skeleton"
-import useAuth from "@/hooks/useAuth"
 import { formatDateTime } from "@/lib/dates"
+import { currentUserQuery } from "@/lib/serverState"
 import { cn } from "@/lib/utils"
 import { byDay, clock, windowLabel } from "./log"
 import { botChangesQuery, ownChangesQuery } from "./queries"
@@ -70,9 +70,14 @@ export function ChangesPending() {
  * log, so the section is never a list of the reader's own actions.
  */
 export function Changes({ since }: { since: string | null }) {
-  const { user } = useAuth()
-  const [bots, own] = useSuspenseQueries({
-    queries: [botChangesQuery(since), ownChangesQuery(since)],
+  // The reader is a suspense read too: a line that names them waits for
+  // them, rather than first saying "someone" and then "you".
+  const [bots, own, { data: user }] = useSuspenseQueries({
+    queries: [
+      botChangesQuery(since),
+      ownChangesQuery(since),
+      currentUserQuery(),
+    ],
   })
   const now = new Date()
   const windowText = windowLabel(since ? new Date(since) : null, now)
@@ -99,7 +104,7 @@ export function Changes({ since }: { since: string | null }) {
               )}
               <ol>
                 {day.entries.map((entry) => (
-                  <Line key={entry.id} entry={entry} currentUserId={user?.id} />
+                  <Line key={entry.id} entry={entry} currentUserId={user.id} />
                 ))}
               </ol>
             </div>

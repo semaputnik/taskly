@@ -59,7 +59,6 @@ from app.activity_details import (
     TasksBulkChangedDetails,
     TaskSnapshot,
     TaskStatusChangedDetails,
-    TaskUnassignedDetails,
     encode,
 )
 from app.deletions import DeletionKind
@@ -548,32 +547,25 @@ def _task_entries(
     previous_assignee = refs.assignee(before)
     assignee = refs.assignee(after)
     if previous_assignee != assignee:
-        # `assignee_id` and `previous_assignee_id` stay as entries have always
-        # had them; `assignee` and `previous_assignee` say who that is.
-        if assignee is None:
-            entries.append(
-                entry(
-                    ActivityAction.TASK_UNASSIGNED,
-                    TaskUnassignedDetails(
-                        title=after.title,
-                        previous_assignee_id=_assignee_id(before),
-                        previous_assignee=previous_assignee,
-                    ),
-                )
+        # Every task keeps an assignee (ADR-0015, the database checks it), so
+        # a change is always to someone: "an assignee is removed"
+        # (`task_unassigned`) is no longer written, though the entries from
+        # before stay readable. `assignee_id` and `previous_assignee_id` stay
+        # as entries have always had them; `assignee` and `previous_assignee`
+        # say who that is.
+        assert assignee is not None, "a task always has an assignee (ADR-0015)"
+        entries.append(
+            entry(
+                ActivityAction.TASK_ASSIGNED,
+                TaskAssignedDetails(
+                    title=after.title,
+                    assignee_id=_assignee_id(after),
+                    assignee=assignee,
+                    previous_assignee_id=_assignee_id(before),
+                    previous_assignee=previous_assignee,
+                ),
             )
-        else:
-            entries.append(
-                entry(
-                    ActivityAction.TASK_ASSIGNED,
-                    TaskAssignedDetails(
-                        title=after.title,
-                        assignee_id=_assignee_id(after),
-                        assignee=assignee,
-                        previous_assignee_id=_assignee_id(before),
-                        previous_assignee=previous_assignee,
-                    ),
-                )
-            )
+        )
 
     if before.status != after.status:
         # To or out of done keeps the entries the log has always had; only a

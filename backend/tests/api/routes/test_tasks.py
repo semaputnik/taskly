@@ -23,7 +23,7 @@ def test_create_task_without_project_lands_in_inbox(
     task = r.json()
     assert task["title"] == "Buy milk"
     assert task["project_id"] == inbox_id
-    assert task["status"] == "backlog"
+    assert task["status"] == "todo"
     assert task["priority"] is None
     assert task["due_date"] is None
 
@@ -189,7 +189,9 @@ def test_cannot_unset_task_project(client: TestClient, db: Session) -> None:
     assert r.status_code == 400
 
 
-def test_assign_task_to_self_and_unassign(client: TestClient, db: Session) -> None:
+def test_assign_task_to_self_and_unassign_is_refused(
+    client: TestClient, db: Session
+) -> None:
     headers = new_user_headers(client, db)
     r = client.get(f"{settings.API_V1_STR}/users/me", headers=headers)
     user_id = r.json()["id"]
@@ -214,8 +216,9 @@ def test_assign_task_to_self_and_unassign(client: TestClient, db: Session) -> No
         headers=headers,
         json={"assignee_id": None},
     )
-    assert r.status_code == 200
-    assert r.json()["assignee_id"] is None
+    assert r.status_code == 422, r.text
+    r = client.get(f"{settings.API_V1_STR}/tasks/{task_id}", headers=headers)
+    assert r.json()["assignee_id"] == user_id
 
 
 def test_cannot_assign_task_to_another_user(client: TestClient, db: Session) -> None:

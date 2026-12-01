@@ -12,13 +12,14 @@ import { PRIORITIES } from "./writes"
  */
 export const taskSearchSchema = z.object({
   project_id: z.string().optional().catch(undefined),
-  // "me", "unassigned", or the id of one of the user's bot users.
+  // "me", or the id of one of the user's bot users. No "unassigned": every
+  // task has an assignee (ADR-0015), so an old link asking for it drops the
+  // filter like any other unusable value.
   assignee: z
-    .union([z.enum(["me", "unassigned"]), z.string().uuid()])
+    .union([z.literal("me"), z.string().uuid()])
     .optional()
     .catch(undefined),
-  // "me", or the id of one of the user's bot users. No "unassigned"
-  // counterpart: every task has a reporter.
+  // The same shape as the assignee: every task has a reporter too.
   reporter: z
     .union([z.literal("me"), z.string().uuid()])
     .optional()

@@ -39,6 +39,8 @@ class ActivityAction(StrEnum):
     TASK_RESTORED = "task_restored"
     TASK_MOVED = "task_moved"
     TASK_ASSIGNED = "task_assigned"
+    # No change writes this any more: a task always has an assignee
+    # (ADR-0015). Entries written before that are kept and still read.
     TASK_UNASSIGNED = "task_unassigned"
     PROJECT_CREATED = "project_created"
     PROJECT_CHANGED = "project_changed"

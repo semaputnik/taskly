@@ -467,7 +467,7 @@ def test_an_archived_project_stays_readable(client: TestClient, db: Session) -> 
 FILTERS: list[dict[str, object]] = [
     {"tag": "focus"},
     {"priority": "P1"},
-    {"status": "backlog"},
+    {"status": "todo"},
     {"due_from": YESTERDAY.isoformat(), "due_to": YESTERDAY.isoformat()},
     {"overdue": True},
     {"assignee": "me"},
@@ -492,17 +492,6 @@ def test_filters_leave_archived_tasks_out_unless_the_archive_is_asked_for(
     archive = _listed_titles(client, account.headers, archived=True, **params)
     assert "Shelved root" in archive
     assert not {"Live root", "Live subtask"} & archive
-
-
-def test_unassigned_filter_leaves_archived_tasks_out(
-    client: TestClient, db: Session
-) -> None:
-    account = _account(client, db)
-
-    assert _listed_titles(client, account.headers, unassigned=True) == {"Live subtask"}
-    assert _listed_titles(client, account.headers, archived=True, unassigned=True) == {
-        "Shelved subtask"
-    }
 
 
 def test_filtering_by_an_archived_project_needs_the_archive(

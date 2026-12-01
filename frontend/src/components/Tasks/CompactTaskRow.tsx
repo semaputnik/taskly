@@ -60,7 +60,6 @@ export function CompactTaskRow({
   depth = 0,
   asItem = false,
   readOnly = false,
-  children,
 }: {
   task: TaskPublic
   /** Set at the far right of the meta line. */
@@ -90,8 +89,6 @@ export function CompactTaskRow({
    * a panel whose every field would refuse an edit.
    */
   readOnly?: boolean
-  /** Set under the meta line, in the title's column: a line about the task. */
-  children?: React.ReactNode
 }) {
   const done = task.status === "done"
   // The line whose task is open in the column is tinted, as one under the
@@ -201,7 +198,6 @@ export function CompactTaskRow({
             )}
           </div>
         )}
-        {children}
       </div>
     </Line>
   )

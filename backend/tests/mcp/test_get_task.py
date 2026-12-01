@@ -77,7 +77,7 @@ def test_get_task_answers_the_full_record(client: TestClient, db: Session) -> No
     assert result["id"] == task["id"]
     assert result["title"] == "Ship it"
     assert result["description"] == "The whole thing"
-    assert result["status"] == "backlog"
+    assert result["status"] == "todo"
     assert result["priority"] == "P2"
     assert result["due_date"] == DUE_DATE
     assert result["project_id"] == project_id
@@ -160,7 +160,7 @@ def test_include_subtasks_lists_direct_subtasks_as_compact_lines(
     result = get_task_body(db, caller, task_id=root["id"], include_subtasks=True)
     subtasks = {row["title"]: row for row in result["subtasks"]}
     assert set(subtasks) == {"Sub one", "Sub two"}
-    assert subtasks["Sub one"]["status"] == "backlog"
+    assert subtasks["Sub one"]["status"] == "todo"
     assert subtasks["Sub two"]["status"] == "done"
     # A subtask reports the root's project, like everywhere else (FR-02.4).
     assert subtasks["Sub one"]["project"] == "Work"

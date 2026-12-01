@@ -54,7 +54,7 @@ export interface SheetBinding {
  * FR-06.15). The day page is narrowed to no project, so there it is always
  * the Inbox.
  *
- * Enter makes the task at once. A title alone is a complete task — Backlog,
+ * Enter makes the task at once. A title alone is a complete task — To do,
  * in the project it is written into, nothing else set — and it is one create
  * request, so nothing is held back for a second step (ADR-0005, amended). The
  * line empties for the next thought and a notice names what was made, with

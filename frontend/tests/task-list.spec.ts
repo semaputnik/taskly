@@ -57,8 +57,8 @@ test("The page says how much is open, in Backlog, on bot users and overdue", asy
   const api = await userApi(page)
   const project = await api.create("/projects/", { name: "Releases" })
   const bot = await seedBot(page, "release-bot", [project.id])
-  await api.create("/tasks/", { title: "Plain backlog" })
-  await api.create("/tasks/", { title: "Another backlog" })
+  await api.create("/tasks/", { title: "Plain backlog", status: "backlog" })
+  await api.create("/tasks/", { title: "Another backlog", status: "backlog" })
   await api.create("/tasks/", {
     title: "Late",
     status: "todo",
@@ -310,9 +310,6 @@ test("Filters narrow together, a set one reads in ink with an x, and Clear drops
 
   await chooseFilter(page, "Assignee: Assigned to me", "release-bot")
   await expect(lineTitles(page)).toHaveText(["The bot's"])
-  await chooseFilter(page, "Assignee: release-bot", "Unassigned")
-  await expect(lineTitles(page)).toHaveCount(0)
-  await expect(page.getByText("No tasks match these filters")).toBeVisible()
 
   await page.getByRole("button", { name: "Clear all filters" }).click()
   await expect(lineTitles(page)).toHaveCount(4)

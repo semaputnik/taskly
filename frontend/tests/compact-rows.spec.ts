@@ -4,15 +4,11 @@ import { newUser, userApi } from "./utils/account"
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
-/** One of My work's status groups on the day page. */
-const group = (page: Page, name: string) =>
+/** The day page's Due today band. */
+const dueToday = (page: Page) =>
   page
     .locator("section")
-    .filter({
-      has: page.getByRole("heading", { level: 2, name: /In my hands/ }),
-    })
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { level: 3, name }) })
+    .filter({ has: page.getByRole("heading", { name: /^Due today/ }) })
 
 /** A root task with two subtasks, one done, due today and tagged. */
 async function seedStarted(page: Page) {
@@ -23,6 +19,7 @@ async function seedStarted(page: Page) {
     title: "Tidy the shed",
     status: "in_progress",
     priority: "P3",
+    due_date: today,
     assignee_id: me.id,
   })
   const high = await api.create("/tasks/", {
@@ -43,20 +40,6 @@ async function seedStarted(page: Page) {
   return { api, low, high }
 }
 
-test("My work lists what is in progress, most pressing first", async ({
-  page,
-}) => {
-  await newUser(page)
-  await seedStarted(page)
-  await page.goto("/")
-
-  const started = group(page, "In progress")
-  const titles = started.getByRole("link")
-  await expect(titles.nth(0)).toHaveText("File the taxes")
-  await expect(titles.nth(1)).toHaveText("Tidy the shed")
-  await expect(started).not.toContainText("Water the plants")
-})
-
 test("A compact row shows subtasks, due day, tags and project, and its status mark in its priority's colour", async ({
   page,
 }) => {
@@ -64,7 +47,7 @@ test("A compact row shows subtasks, due day, tags and project, and its status ma
   await seedStarted(page)
   await page.goto("/")
 
-  const started = group(page, "In progress")
+  const started = dueToday(page)
   const row = started
     .locator("div")
     .filter({ has: page.getByRole("link", { name: "File the taxes" }) })
@@ -203,9 +186,9 @@ test("A kept task's status mark carries its priority's hue, and is not a control
   // Read-only: the mark says the status, and there is nothing to tick.
   await expect(page.getByRole("checkbox")).toHaveCount(0)
   await expect(
-    page.getByRole("img", { name: "Backlog, priority P1" }),
+    page.getByRole("img", { name: "To do, priority P1" }),
   ).toHaveClass(/text-priority-p1/)
   await expect(
-    page.getByRole("img", { name: "Backlog, priority P4" }),
+    page.getByRole("img", { name: "To do, priority P4" }),
   ).not.toHaveClass(/text-priority/)
 })

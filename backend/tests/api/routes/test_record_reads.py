@@ -253,7 +253,12 @@ def test_a_project_reports_its_tasks_by_where_they_stand(
     """
     project_id = create_project(client, owner, "Website")
     late = create_task_record(
-        client, owner, "Late", project_id=project_id, due_date="2000-01-01"
+        client,
+        owner,
+        "Late",
+        project_id=project_id,
+        due_date="2000-01-01",
+        status="backlog",
     )
     create_task_record(
         client, owner, "In review", project_id=project_id, status="review"
@@ -267,7 +272,7 @@ def test_a_project_reports_its_tasks_by_where_they_stand(
         status="done",
         due_date="2000-01-01",
     )
-    create_task_record(client, owner, "Subtask", parent_id=late["id"])
+    create_task_record(client, owner, "Subtask", parent_id=late["id"], status="backlog")
     create_project(client, owner, "Untouched")
 
     project = _project(client, owner, project_id).json()

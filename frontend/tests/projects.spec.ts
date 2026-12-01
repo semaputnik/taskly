@@ -36,9 +36,12 @@ async function scene(page: Page) {
   })
   const make = (project: { id: string }, title: string, extra = {}) =>
     api.create("/tasks/", { title, project_id: project.id, ...extra })
-  await make(website, "Renew the domain", { due_date: "2000-01-01" })
+  await make(website, "Renew the domain", {
+    due_date: "2000-01-01",
+    status: "backlog",
+  })
   await make(website, "Check the redirect map", { status: "review" })
-  await make(website, "Rewrite the pricing copy")
+  await make(website, "Rewrite the pricing copy", { status: "backlog" })
   await make(website, "Launch announcement", { status: "done" })
   await make(home, "Fix the gate")
   return { api, website, home }

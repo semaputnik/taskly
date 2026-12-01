@@ -252,14 +252,11 @@ export function TaskFilters({
           value={
             search.assignee === "me"
               ? "Assigned to me"
-              : search.assignee === "unassigned"
-                ? "Unassigned"
-                : search.assignee && botName(search.assignee)
+              : search.assignee && botName(search.assignee)
           }
           selected={search.assignee}
           choices={[
             { value: "me", label: "Me" },
-            { value: "unassigned", label: "Unassigned" },
             ...(bots?.data ?? []).map((bot) => ({
               value: bot.id,
               label: bot.name,

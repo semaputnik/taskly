@@ -26,6 +26,7 @@ from tests.utils.accounts import (
     create_webhook_bot,
     delete_project,
     delete_task,
+    my_id,
     token_headers,
     unarchive_project,
 )
@@ -87,12 +88,56 @@ def test_a_task_created_in_to_do_for_a_bot_user_is_ready_for_it(
     assert row.comment_id is None
 
 
+def test_a_task_created_for_a_bot_user_without_a_status_is_ready_for_it(
+    client: TestClient, db: Session
+) -> None:
+    # A new task starts in To do (ADR-0014), so naming no status is creating
+    # it in To do: the bot is told at once.
+    owner, project_id, bot = _setup(client, db)
+
+    task = create_task_record(
+        client, owner, "Triage", project_id=project_id, assignee_id=bot["id"]
+    )
+
+    assert task["status"] == "todo"
+    assert _events(db, bot) == [("task.ready", task["id"])]
+
+
+def test_a_subtask_created_for_a_bot_user_without_a_status_is_ready_for_it(
+    client: TestClient, db: Session
+) -> None:
+    owner, project_id, bot = _setup(client, db)
+    parent_id = create_task(client, owner, project_id=project_id)
+
+    child = create_task_record(
+        client, owner, "Child", parent_id=parent_id, assignee_id=bot["id"]
+    )
+
+    assert _events(db, bot) == [("task.ready", child["id"])]
+
+
+def test_a_task_created_in_backlog_for_a_bot_user_is_not_ready(
+    client: TestClient, db: Session
+) -> None:
+    owner, project_id, bot = _setup(client, db)
+
+    create_task_record(
+        client,
+        owner,
+        "Someday",
+        project_id=project_id,
+        status="backlog",
+        assignee_id=bot["id"],
+    )
+
+    assert outbox(db, bot["id"]) == []
+
+
 def test_a_task_assigned_while_in_to_do_is_ready_when_assigned(
     client: TestClient, db: Session
 ) -> None:
     owner, project_id, bot = _setup(client, db)
     task_id = create_task(client, owner, project_id=project_id)
-    _update(client, owner, task_id, status="todo")
     assert _events(db, bot) == []
 
     _update(client, owner, task_id, assignee_id=bot["id"])
@@ -105,7 +150,12 @@ def test_a_task_moved_to_to_do_while_assigned_is_ready_when_moved(
 ) -> None:
     owner, project_id, bot = _setup(client, db)
     task_id = create_task_record(
-        client, owner, "T", project_id=project_id, assignee_id=bot["id"]
+        client,
+        owner,
+        "T",
+        project_id=project_id,
+        status="backlog",
+        assignee_id=bot["id"],
     )["id"]
     # Assigned a Backlog task: the bot has nothing to do yet.
     assert _events(db, bot) == []
@@ -169,7 +219,7 @@ def test_a_task_leaving_ready_or_changing_while_ready_is_not_an_event(
 
     _update(client, owner, task_id, title="Renamed", priority="P1")
     _update(client, owner, task_id, status="in_progress")
-    _update(client, owner, task_id, assignee_id=None)
+    _update(client, owner, task_id, assignee_id=my_id(client, owner))
 
     assert len(outbox(db, bot["id"])) == 1
 
@@ -285,7 +335,9 @@ def test_a_bots_own_changes_never_call_its_own_webhooks(
 ) -> None:
     owner, project_id, bot = _setup(client, db)
     bot_headers = token_headers(client, owner, bot["id"])
-    backlog = create_task(client, owner, project_id=project_id)
+    backlog = create_task_record(
+        client, owner, "Someday", project_id=project_id, status="backlog"
+    )["id"]
     _update(client, owner, backlog, assignee_id=bot["id"])
 
     # It moves its own task to To do, and files one for itself in To do.
@@ -480,7 +532,10 @@ def test_a_comment_calls_the_webhook_of_the_assignee(
     client: TestClient, db: Session
 ) -> None:
     owner, project_id, bot = _setup(client, db)
-    task_id = create_task(client, owner, project_id=project_id)
+    # Backlog, so being assigned readies nothing and the comment is all.
+    task_id = create_task_record(
+        client, owner, "T", project_id=project_id, status="backlog"
+    )["id"]
     _update(client, owner, task_id, assignee_id=bot["id"])
 
     comment_id = _comment(client, owner, task_id)
@@ -560,7 +615,12 @@ def test_editing_or_deleting_a_comment_is_not_an_event(
 ) -> None:
     owner, project_id, bot = _setup(client, db)
     task_id = create_task_record(
-        client, owner, "T", project_id=project_id, assignee_id=bot["id"]
+        client,
+        owner,
+        "T",
+        project_id=project_id,
+        status="backlog",
+        assignee_id=bot["id"],
     )["id"]
     comment_id = _comment(client, owner, task_id)
     assert len(pending(db, bot["id"])) == 1
@@ -581,7 +641,12 @@ def test_the_comment_webhook_is_separate_from_the_task_webhook(
 ) -> None:
     owner, project_id, bot = _setup(client, db, comment=False)
     task_id = create_task_record(
-        client, owner, "T", project_id=project_id, assignee_id=bot["id"]
+        client,
+        owner,
+        "T",
+        project_id=project_id,
+        status="backlog",
+        assignee_id=bot["id"],
     )["id"]
 
     _comment(client, owner, task_id)

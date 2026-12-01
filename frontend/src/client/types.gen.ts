@@ -1742,7 +1742,7 @@ export type TaskPublic = {
     /**
      * Assignee Id
      */
-    assignee_id?: string | null;
+    assignee_id: string;
     assignee_bot_user?: BotUserRef | null;
     /**
      * Reporter Id
@@ -1894,7 +1894,7 @@ export type TaskSort = 'due_date' | 'priority' | 'created_at';
  * whether the work is decided on and who holds the next move. Declared in
  * the order the interface lists them.
  *
- * A new task starts in `backlog`. A bot user hands finished work over by
+ * A new task starts in `todo` (ADR-0014). A bot user hands finished work over by
  * moving it to `review` and assigning it to the owner; entering review
  * does not change the assignee on its own (FR-01.4a).
  */
@@ -2976,10 +2976,6 @@ export type tasksReadTasksData = {
          * Assignee Id
          */
         assignee_id?: string | null;
-        /**
-         * Unassigned
-         */
-        unassigned?: boolean;
         /**
          * Assigned To Bots
          */

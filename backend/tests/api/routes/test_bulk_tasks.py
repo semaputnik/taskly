@@ -17,6 +17,7 @@ from sqlmodel import Session
 from app.core.config import settings
 from tests.utils.accounts import (
     ALL_PERMISSIONS,
+    create_bot_user,
     create_project,
     create_task,
     create_user_headers,
@@ -118,6 +119,36 @@ def test_a_batch_sets_tags_due_dates_and_assignees(
     assert r.status_code == 200, r.text
     assert _task(client, owner, ids[0])["tags"] == ["keep"]
     assert _task(client, owner, ids[1])["tags"] == []
+
+
+def test_a_batch_reassigns_but_cannot_unassign(
+    client: TestClient, owner: Headers
+) -> None:
+    project_id = create_project(client, owner)
+    ids = [
+        create_task(client, owner, project_id=project_id, title=f"Task {index}")
+        for index in range(2)
+    ]
+    me = client.get(f"{API}/users/me", headers=owner).json()["id"]
+    bot_id = create_bot_user(client, owner, project_ids=[], permissions={})["id"]
+
+    r = _bulk(client, owner, task_ids=ids, assignee_id=bot_id)
+    assert r.status_code == 200, r.text
+    assert {_task(client, owner, task_id)["assignee_id"] for task_id in ids} == {bot_id}
+
+    # A task always has an assignee (ADR-0015): `null` is refused, and the
+    # batch changes nothing.
+    r = _bulk(client, owner, task_ids=ids, assignee_id=None, priority="P1")
+    assert r.status_code == 422, r.text
+    assert "always has an assignee" in r.json()["detail"]
+    for task_id in ids:
+        task = _task(client, owner, task_id)
+        assert task["assignee_id"] == bot_id
+        assert task["priority"] is None
+
+    r = _bulk(client, owner, task_ids=ids, assignee_id=me)
+    assert r.status_code == 200, r.text
+    assert {_task(client, owner, task_id)["assignee_id"] for task_id in ids} == {me}
 
 
 def test_a_batch_completes_and_moves(client: TestClient, owner: Headers) -> None:

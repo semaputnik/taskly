@@ -25,13 +25,22 @@ If any of these files don't exist, **proceed silently**. Don't flag their absenc
 │       ├── 0003-tags-are-managed-entities.md
 │       ├── 0004-four-fixed-task-statuses.md
 │       ├── 0005-task-capture-is-a-full-draft.md
-│       └── 0006-completed-work-leaves-the-task-list.md
+│       ├── 0006-completed-work-leaves-the-task-list.md
+│       ├── 0007-passkeys-replace-passwords.md
+│       ├── 0008-backlog-and-review-are-statuses.md
+│       ├── 0009-webhooks-per-bot-from-an-outbox.md
+│       ├── 0010-pdf-attachments-go-to-the-users-paperless.md
+│       ├── 0011-bot-users-read-the-activity-log-in-scope.md
+│       ├── 0012-mcp-lives-in-the-app-and-authenticates-as-a-bot-user.md
+│       ├── 0013-one-act-one-transaction.md
+│       ├── 0014-new-tasks-start-in-to-do.md
+│       └── 0015-every-task-has-an-assignee.md
 ├── backend/
 ├── frontend/
 └── packages/
 ```
 
-Next ADR number: **0007**.
+Next ADR number: **0016**.
 
 ## Use the glossary's vocabulary
 

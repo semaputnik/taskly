@@ -2720,7 +2720,7 @@ export const TaskCreateSchema = {
         },
         status: {
             $ref: '#/components/schemas/TaskStatus',
-            default: 'backlog'
+            default: 'todo'
         }
     },
     type: 'object',
@@ -2967,15 +2967,8 @@ export const TaskPublicSchema = {
             default: []
         },
         assignee_id: {
-            anyOf: [
-                {
-                    type: 'string',
-                    format: 'uuid'
-                },
-                {
-                    type: 'null'
-                }
-            ],
+            type: 'string',
+            format: 'uuid',
             title: 'Assignee Id'
         },
         assignee_bot_user: {
@@ -3058,7 +3051,8 @@ export const TaskPublicSchema = {
         'title',
         'id',
         'status',
-        'project_id'
+        'project_id',
+        'assignee_id'
     ],
     title: 'TaskPublic'
 } as const;
@@ -3311,7 +3305,7 @@ export const TaskStatusSchema = {
         'done'
     ],
     title: 'TaskStatus',
-    description: 'Where a task stands (FR-01.4). Six fixed values rather than user-defined\nones (ADR-0004, ADR-0008): every rule in the product only needs to know\nwhether a task is open or done, and the five open values tell apart\nwhether the work is decided on and who holds the next move. Declared in\nthe order the interface lists them.\n\nA new task starts in `backlog`. A bot user hands finished work over by\nmoving it to `review` and assigning it to the owner; entering review\ndoes not change the assignee on its own (FR-01.4a).'
+    description: 'Where a task stands (FR-01.4). Six fixed values rather than user-defined\nones (ADR-0004, ADR-0008): every rule in the product only needs to know\nwhether a task is open or done, and the five open values tell apart\nwhether the work is decided on and who holds the next move. Declared in\nthe order the interface lists them.\n\nA new task starts in `todo` (ADR-0014). A bot user hands finished work over by\nmoving it to `review` and assigning it to the owner; entering review\ndoes not change the assignee on its own (FR-01.4a).'
 } as const;
 
 export const TaskStatusChangedDetailsPublicSchema = {

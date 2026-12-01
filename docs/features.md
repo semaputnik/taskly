@@ -38,7 +38,7 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
 | **Tag** | A named label a user attaches to tasks. Belongs to the user and is shared across their projects. |
 | **Comment** | A text note attached to a task. |
 | **Attachment** | A file attached to a task. |
-| **Assignee** | The actor responsible for a task: the user or one of their bot users. Optional. |
+| **Assignee** | The actor responsible for a task: the user or one of their bot users. Always set; the user unless a bot user has it. |
 | **Reporter** | Who filed a task: the user or one of their bot users. Always set, and never changed. Called *Created by* in the interface. |
 | **Activity log** | The record of changes made in Taskly. Also called the *event feed*; the two are the same thing. |
 
@@ -74,24 +74,34 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   decision. Waiting means the task is open but its next move belongs to
   someone or something other than the owner. Review means the doer has
   finished and the next move is the owner's: check the work and close it, or
-  send it back; it is how a bot user hands work over. A new task is Backlog
-  unless it is created with another status, in the interface and the REST API
-  alike. The statuses are fixed; a user cannot define their own (ADR-0004,
-  ADR-0008). Wherever the interface lists them, the order is Backlog, To do,
-  In progress, Review, Waiting, Done.
+  send it back; it is how a bot user hands work over. A new task is To do
+  unless it is created with another status, in the interface, the REST API
+  and MCP alike, subtasks included; a task is in Backlog only when someone
+  moves it there or creates it there by name (ADR-0014). The statuses are
+  fixed; a user cannot define their own (ADR-0004, ADR-0008). Wherever the
+  interface lists them, the order is Backlog, To do, In progress, Review,
+  Waiting, Done.
 - **FR-01.4a** Status and assignee are independent. Moving a task to Review
   does not assign it to the owner, and a bot user may put a task it still
-  holds into Review. A bot user that wants its finished work on the owner's
-  dashboard assigns the task to the owner as well (FR-06.7); the REST API
-  documentation records this as the convention.
+  holds into Review. A bot user that hands its finished work to the owner
+  assigns the task to the owner as well, and the task's line then reads as
+  handed over (FR-06.13); the REST API documentation records this as the
+  convention.
 - **FR-01.5** A user, or a bot user allowed to update the task, can move a task
   to any status. Closing a task is a single action from any open status (the
   checkbox), and undoing it returns the task to To do.
-- **FR-01.6** A task has at most one assignee. A task can have no assignee.
+- **FR-01.6** A task has exactly one assignee (ADR-0015). A task created
+  without one — through the REST API, MCP, as a subtask, or by a bot user —
+  is assigned to the user, never to the bot user creating it. The assignee
+  can be changed but not removed: a request that removes it is refused. In
+  the web interface a new task — from the capture line, the full draft or
+  as a subtask — starts on the user, the assignee picker offers only the
+  user and their bot users, and the task list's assignee filter has no
+  "Unassigned" either.
 - **FR-01.7** The assignee is either the user or one of the user's bot users.
 - **FR-01.29** A task records its **reporter**: who filed it, either the user
-  or one of the user's bot users. Every task has exactly one — unlike the
-  assignee, it can be neither absent nor ambiguous. It is taken from whoever
+  or one of the user's bot users. Every task has exactly one, as it has
+  exactly one assignee (FR-01.6). It is taken from whoever
   made the request that created the task and is never read from a request
   body, so no caller can file a task as somebody else, and a bot user's work
   is never recorded as its owner's. It cannot be changed after the task is
@@ -160,11 +170,11 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
 - **FR-01.14** Moving a recurring task to Done creates its next occurrence as
   a new task, which starts as To do. The new task copies the done one's fields
   (title, description, priority, assignee, tags) and its subtask tree, with
-  every subtask To do. The next occurrence starts in To do, not Backlog:
-  the decision to do the work was made when the series was set up. Comments
-  and attachments are not copied — they belong to the occurrence that was
-  done. Moving an occurrence between open statuses never creates an
-  occurrence.
+  every subtask To do, whatever status the done ones were in, Backlog
+  included: the decision to do the work was made when the series was set
+  up. Comments and attachments are not copied — they belong to the
+  occurrence that was done. Moving an occurrence between open statuses
+  never creates an occurrence.
 - **FR-01.15** The next occurrence's due date is the done occurrence's due
   date plus the recurrence interval — a fixed schedule, independent of when
   the occurrence was actually done.
@@ -343,17 +353,8 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
 - **FR-06.6** Priorities are told apart by colour as well as by name: P1 red,
   P2 amber/yellow, P3 blue, and P4 (or no priority) uncoloured. A compact row
   shows its task's priority as the colour of its completion checkbox.
-- **FR-06.7** The dashboard has a **My work** panel: the user's tasks whose
-  assignee is the user themselves, in To do, In progress, Review or Waiting,
-  grouped by status in the order In progress, Review, To do, Waiting, highest
-  priority first within a group. Each group shows a few tasks and, past
-  that, a link to the task list narrowed to that status and to the user as
-  assignee. Tasks with no assignee, tasks on a bot user and tasks in Backlog
-  are not in it: the dashboard is for the work in the user's hands, and the
-  Tasks page is where everything else is managed. The interface labels the
-  panel "In my hands": that is the label of the My work term. With no tasks
-  it has no heading, only one line saying that nothing is in the user's
-  hands.
+- **FR-06.7** Removed: the dashboard's My work panel ("In my hands") was
+  taken out (#351). The number is not reused.
 - **FR-06.8** The task list shows open tasks only. A Done task is not listed
   and cannot be filtered for; completed work is read in the activity log
   (FR-10.8, ADR-0006). Open work is the list's baseline rather than a filter
@@ -369,10 +370,9 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   activity log — not told that they have no tasks.
 - **FR-06.11** The dashboard's date bands — Overdue, Due today, This week —
   take every open status except Waiting, Backlog included: a due date counts
-  whatever the task's status. Unlike My work, the bands are not narrowed to
-  the user as assignee. Waiting tasks have no band of their own: a Waiting
-  task on the user is read in My work, and one on a bot user or unassigned is
-  read on the Tasks page.
+  whatever the task's status. The bands are not narrowed to the user as
+  assignee. Waiting tasks have no band of their own: they are read on the
+  Tasks page.
 - **FR-06.12** The dashboard opens with the date and one sentence of real
   counts: how many tasks need the user today — those in Overdue and Due
   today — and how many changes their bot users made since the user's last
@@ -385,9 +385,9 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   the user's own changes in the same window are folded into one line at its
   end that opens the activity log narrowed to the user.
 - **FR-06.13** Wherever a task line is shown, its meta line names the
-  assignee when there is one: "you", the bot user's name, or, for a task in
+  assignee: "you", the bot user's name, or, for a task in
   Review that a bot user handed over, the bot user's name followed by an
-  arrow and "you". An unassigned task names nobody.
+  arrow and "you".
 - **FR-06.14** Typing in the capture line also searches: while the typed
   text is at least two characters long, the line offers the open tasks whose
   title contains it, case-insensitively, newest first, at most eight, each
@@ -498,8 +498,9 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   as one call: title text, project, status, assignee, tag, priority, a due
   date range, overdue-ness and parent task, combined so a task is listed
   only if it satisfies every filter set, ordered by the task list's own
-  sorts in either direction. `assignee` takes `self`, `owner`, `any_bot`,
-  `nobody` or `any` (`self`/`owner` resolved to ids server-side); `preset`
+  sorts in either direction. `assignee` takes `self`, `owner`, `any_bot`
+  or `any` (`self`/`owner` resolved to ids server-side; there is no
+  `nobody`, since every task has an assignee, FR-01.6); `preset`
   offers `ready_for_me` (to do, on this bot user), `my_overdue` and
   `recently_filed`, each equivalent to the filters it stands for, and
   setting one of those same filters alongside a preset is refused rather
@@ -534,11 +535,13 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   `project` lands in the Inbox, which has to be in the bot user's scope
   like any other project (FR-05.4); naming `parent_task_id` makes a
   subtask, which always takes its parent's project, and naming `project`
-  alongside it is refused; a task starts in `backlog` unless `status`
-  names another; `recurrence` (FR-01.13) needs a due date, a root task,
-  and is refused on one created `done`. `assignee` takes `self` (this bot
+  alongside it is refused; a task starts in `todo` unless `status`
+  names another (`backlog` parks it for later); `recurrence` (FR-01.13)
+  needs a due date, a root task, and is refused on one created `done`. `assignee` takes `self` (this bot
   user), `owner` (the account's human), or a bot user's id (FR-01.7); a
-  bot user not the account's own, or deleted, is refused (FR-08.21). The
+  bot user not the account's own, or deleted, is refused (FR-08.21).
+  Leaving `assignee` out assigns the task to `owner`, not to this bot user
+  (FR-01.6). The
   reporter is always this bot user, and no argument sets it (FR-01.29).
   `title` and `description` carry the same length limits the API itself
   enforces (255 and 2000 characters), declared in the tool's own argument
@@ -572,9 +575,11 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   (FR-08.8); a subtask cannot be moved this way at all, since it follows the
   task at the top of its tree (FR-02.4). `assignee` reads exactly as
   `create_task`'s does (FR-01.7, FR-08.21); the reporter is reached by no
-  argument here either (FR-01.29). `description`, `due_date`, `priority`,
-  `assignee` and `recurrence` are the only fields an explicit `clear` list
-  can empty — naming a field there that was also sent a value is refused,
+  argument here either (FR-01.29); the assignee can be changed but not
+  cleared (FR-01.6), and naming it in `clear` is refused. `description`,
+  `due_date`, `priority` and `recurrence` are the only fields an explicit
+  `clear` list can empty — naming a field there that was also sent a value
+  is refused,
   and so, server-wide, is any argument sent as JSON `null` (FR-07.10's own
   rule): omission is the only way every other field here is left alone.
   This is also how a hand-over is done (ADR-0008): moving `status` to
@@ -842,8 +847,9 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
     - a task is moved between open statuses, with the status before and after
     - a task is deleted
     - a task is moved to a project
-    - an assignee is set on a task
-    - an assignee is removed from a task
+    - an assignee is set on a task (entries from before FR-01.6 made the
+      assignee required may also record one being removed; they are kept and
+      still read)
   - Comments:
     - a comment is added to a task
     - a comment is edited
@@ -917,8 +923,10 @@ Taskly calls a bot user back when there is something for it to act on
 
 - **FR-11.4** A task becomes **ready** for a bot user when it comes to be in
   To do with that bot user as its assignee: created so, assigned while in To
-  do, or moved to To do while assigned. The task webhook is called once per
-  task that becomes ready, whoever made the change — the user, another bot
+  do, or moved to To do while assigned. A task created for a bot user with
+  no status named is created in To do (FR-01.4), so it is ready at once; one
+  created in Backlog is not. The task webhook is called once per task that
+  becomes ready, whoever made the change — the user, another bot
   user, or a bulk action over many tasks, which is one event per task.
 - **FR-11.5** A change made by the bot user itself never calls its own
   webhooks. A task leaving the ready state, a restore from the activity log

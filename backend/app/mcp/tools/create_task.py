@@ -66,8 +66,8 @@ def create_task(
     like any other project. `parent_task_id` takes a full id or the short
     prefix a compact line's own `id` prints, and makes this a subtask, which
     always takes its parent's project — naming `project` alongside it is
-    refused rather than picked between. A task starts in `backlog` unless
-    `status` names another.
+    refused rather than picked between. A task starts in `todo` unless
+    `status` names another; `backlog` parks it for later.
 
     `due_date` takes an ISO date, `today`, `tomorrow`, or `+<count>d`, read
     against the server's own date. `tags` are applied by name; a name that
@@ -75,9 +75,11 @@ def create_task(
     refusal names which of the sent names were new.
 
     `assignee` takes `self` (this bot user), `owner` (the human who owns
-    this account), or a bot user's id — never another user's. A deleted bot
-    user takes no new task. The reporter is always this bot user; no
-    argument can set it.
+    this account), or a bot user's id — never another user's. Leaving it
+    out puts the task on `owner`, not on this bot user: every task has an
+    assignee, so name `self` to take the work on. A deleted bot user takes
+    no new task. The reporter is always this bot user; no argument can set
+    it.
 
     `recurrence` makes this the first occurrence of a series: `{"frequency":
     "daily"|"weekly"|"monthly"|"every_n_days", "interval_days": N}` (only
@@ -151,7 +153,7 @@ def create_task_body(
             parent_id=parent_id,
             assignee_id=assignee_id,
             recurrence=recurrence,
-            status=status if status is not None else TaskStatus.BACKLOG,
+            status=status if status is not None else TaskStatus.TODO,
         )
         result = tasks.create(session, caller, task_in)
     except Refusal as exc:

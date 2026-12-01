@@ -173,6 +173,9 @@ def test_closing_a_recurring_task_with_a_note_is_three_entries_and_one_delivery(
             # Assigned to itself: the Closer bot is about to close its own
             # recurring work, the shape AC3 names.
             "assignee_id": closer["id"],
+            # Backlog, so filing it readies nothing for the Closer bot and
+            # its outbox below holds only what the act itself staged.
+            "status": "backlog",
         },
     )
     assert r.status_code == 200, r.text

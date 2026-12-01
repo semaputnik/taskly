@@ -9,12 +9,7 @@ import {
   peekVisitSince,
   visitSince,
 } from "@/components/Dashboard/day"
-import {
-  MyWork,
-  MyWorkPending,
-  usePrefetchMyWork,
-} from "@/components/Dashboard/MyWork"
-import { prefetchDay } from "@/components/Dashboard/queries"
+import { prefetchDay, useWatchDay } from "@/components/Dashboard/queries"
 import { Section } from "@/components/Dashboard/Section"
 
 export const Route = createFileRoute("/_layout/")({
@@ -82,16 +77,13 @@ function useVisitSince(): string | null {
 /**
  * The day page: today read as one column. The capture line first, then the
  * date and one sentence of what needs the reader, then the date bands, and
- * beneath them what is in the reader's hands and what changed.
+ * beneath them what changed.
  */
 function Dashboard() {
   const since = useVisitSince()
-  // Every section's request was started by the route's loader. The page
-  // also watches My work, the last of them to answer, since it waits on
-  // knowing the reader: its answer re-renders the page, and the sections
-  // come in with that render. Left to resume on their own, React holds a
-  // boundary's content back until 300ms after its skeleton was drawn.
-  usePrefetchMyWork()
+  // Every section's request was started by the route's loader; the page
+  // watches them too, so the sections come in with its render.
+  useWatchDay(since)
 
   return (
     <div className="page-column">
@@ -105,16 +97,12 @@ function Dashboard() {
         fallback={
           <>
             <DayPending />
-            <MyWorkPending />
             <ChangesPending />
           </>
         }
       >
         <Section name="What is due">
           <Day since={since} />
-        </Section>
-        <Section name="In my hands">
-          <MyWork />
         </Section>
         <Section name="Changes">
           <Changes since={since} />

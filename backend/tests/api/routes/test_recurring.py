@@ -575,7 +575,7 @@ def test_completion_and_the_next_occurrence_commit_together(
 
     remaining = _tasks(client, headers)
     assert [t["id"] for t in remaining] == [task["id"]]
-    assert remaining[0]["status"] == "backlog"
+    assert remaining[0]["status"] == "todo"
 
 
 # --- Moving the due date of an open occurrence --------------------------------

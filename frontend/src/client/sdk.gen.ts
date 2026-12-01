@@ -524,9 +524,9 @@ export class TasksService {
      * Create a task, or a subtask of one. A task created without a project lands
      * in the Inbox; a subtask follows its parent's project instead.
      *
-     * A task starts in `backlog` unless the request names another status. A task
+     * A task starts in `todo` unless the request names another status. A task
      * created with a recurrence is the first occurrence of its series; the
-     * occurrences after it start in `todo`.
+     * occurrences after it start in `todo` too.
      *
      * A bot user creates only where its scope reaches — the Inbox included, which
      * has to be in its scope like any other project. It applies its owner's tags
@@ -649,8 +649,8 @@ export class TasksService {
      * and, by convention, assigns it to the owner (`assignee_id` set to the
      * owner's id) in the same request. The two are independent — nothing
      * assigns a task to the owner because it entered review, and a task left
-     * assigned to the bot does not reach the owner's dashboard (FR-01.4a,
-     * FR-06.7).
+     * assigned to the bot stays the bot's: its line names the bot rather than
+     * reading as handed over to the owner (FR-01.4a, FR-06.13).
      *
      * Moving the due date of an open occurrence needs `due_date_scope` to say
      * whether the rest of the series moves with it.

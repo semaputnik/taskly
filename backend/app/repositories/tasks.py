@@ -46,8 +46,9 @@ from .tags import get_task_tags
 
 class Assignee(NamedTuple):
     """
-    Who a task is assigned to, as the two columns that can hold it. Both None
-    is nobody; the API's single `assignee_id` is resolved into this first.
+    Who a task is assigned to, as the two columns that can hold it. Exactly
+    one is set once it reaches the database (ADR-0015); the API's single
+    `assignee_id` is resolved into this first.
     """
 
     user_id: uuid.UUID | None = None
@@ -72,13 +73,14 @@ def create_task(
     project_id: uuid.UUID | None,
     owner_id: uuid.UUID,
     reporter: Reporter,
-    assignee: Assignee = Assignee(),
+    assignee: Assignee | None = None,
     tag_names: Sequence[str] = (),
     commit: bool = True,
 ) -> Task:
     """
     Create a task. `project_id` is set on root tasks and None on subtasks,
-    which derive their project from their root ancestor. A task created with a
+    which derive their project from their root ancestor. Without `assignee`
+    the task is its owner's (ADR-0015). A task created with a
     recurrence is the first occurrence of a new series, which the caller has
     checked it can be: a root task with a due date.
 
@@ -86,6 +88,8 @@ def create_task(
     create` is the only caller that passes it, so its own `UnitOfWork` decides
     when the creation lands rather than this function deciding on its own.
     """
+    if assignee is None:
+        assignee = Assignee(user_id=owner_id)
     db_obj = Task.model_validate(
         task_create,
         update={
@@ -361,8 +365,9 @@ def _stage_copy(
     """A to-do copy of `source`'s own fields and tags, and nothing else."""
     copy = Task(
         title=source.title,
-        # Not Backlog, where a new task starts: the decision to do recurring
-        # work was made when its series was set up (ADR-0008).
+        # To do whatever the done occurrence was in, Backlog included: the
+        # decision to do recurring work was made when its series was set up
+        # (ADR-0008).
         status=TaskStatus.TODO,
         description=source.description,
         priority=source.priority,
@@ -468,10 +473,7 @@ def _task_filters(*, owner_id: uuid.UUID, query: TaskQuery) -> list[Any]:
     if query.parent_id is not None:
         conditions.append(col(Task.parent_id) == query.parent_id)
 
-    if query.unassigned:
-        conditions.append(col(Task.assignee_id).is_(None))
-        conditions.append(col(Task.assignee_bot_user_id).is_(None))
-    elif query.assignee_id is not None:
+    if query.assignee_id is not None:
         # The owner or a bot user: the id names one or the other.
         conditions.append(
             or_(
