@@ -109,9 +109,7 @@ test("Completing sends done, takes the row away, and undoes to To do", async ({
   }
 })
 
-test("A task captured from the interface starts in To do", async ({
-  page,
-}) => {
+test("A task captured from the interface starts in To do", async ({ page }) => {
   await newUser(page)
   await page.goto("/tasks")
   await openDraft(page)
