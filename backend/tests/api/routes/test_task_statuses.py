@@ -63,8 +63,21 @@ def owner(client: TestClient, db: Session) -> Headers:
 # --- Creating -----------------------------------------------------------------
 
 
-def test_a_new_task_is_in_backlog(client: TestClient, owner: Headers) -> None:
-    assert _create(client, owner)["status"] == "backlog"
+def test_a_new_task_is_in_to_do(client: TestClient, owner: Headers) -> None:
+    assert _create(client, owner)["status"] == "todo"
+
+
+def test_a_new_subtask_is_in_to_do(client: TestClient, owner: Headers) -> None:
+    root = _create(client, owner, title="Root", status="backlog")
+    assert _create(client, owner, parent_id=root["id"])["status"] == "todo"
+
+
+def test_a_new_task_can_still_be_created_in_backlog(
+    client: TestClient, owner: Headers
+) -> None:
+    task = _create(client, owner, status="backlog")
+    assert task["status"] == "backlog"
+    assert _status(client, owner, task["id"]) == "backlog"
 
 
 def test_a_task_can_be_created_in_any_status(
@@ -99,7 +112,7 @@ def test_completed_is_no_longer_part_of_the_api(
     # Unknown fields are ignored, so the old flag changes nothing.
     r = _patch(client, owner, task["id"], completed=True)
     assert r.status_code == 200
-    assert r.json()["status"] == "backlog"
+    assert r.json()["status"] == "todo"
 
 
 # --- Moving -------------------------------------------------------------------
@@ -143,7 +156,7 @@ def test_a_bot_user_without_update_permission_cannot_move_a_task(
     )
     task = _create(client, owner, project_id=project_id)
     assert _patch(client, bot, task["id"], status="in_progress").status_code == 403
-    assert _status(client, owner, task["id"]) == "backlog"
+    assert _status(client, owner, task["id"]) == "todo"
 
 
 def test_an_unknown_status_is_refused(client: TestClient, owner: Headers) -> None:
@@ -154,9 +167,12 @@ def test_an_unknown_status_is_refused(client: TestClient, owner: Headers) -> Non
 # --- Subtasks -----------------------------------------------------------------
 
 
-def _tree(client: TestClient, headers: Headers) -> tuple[str, str]:
+def _tree(
+    client: TestClient, headers: Headers, child_status: str | None = None
+) -> tuple[str, str]:
     root = _create(client, headers, title="Root")
-    child = _create(client, headers, title="Child", parent_id=root["id"])
+    status = {} if child_status is None else {"status": child_status}
+    child = _create(client, headers, title="Child", parent_id=root["id"], **status)
     return root["id"], child["id"]
 
 
@@ -170,7 +186,7 @@ def test_done_with_an_open_subtask_is_refused(
     r = _patch(client, owner, root, status="done")
     assert r.status_code == 409
     assert error_code(r) == "task_has_uncompleted_subtasks"
-    assert _status(client, owner, root) == "backlog"
+    assert _status(client, owner, root) == "todo"
 
 
 def test_done_leaving_subtasks_keeps_each_status(
@@ -205,7 +221,8 @@ def test_a_done_subtree_does_not_block_done(client: TestClient, owner: Headers) 
 def test_moving_between_open_statuses_leaves_subtasks_alone(
     client: TestClient, owner: Headers, end: str
 ) -> None:
-    root, child = _tree(client, owner)
+    # Backlog, so a move of the root to To do could not pass for leaving it be.
+    root, child = _tree(client, owner, child_status="backlog")
     _patch(client, owner, root, status="in_progress")
 
     r = _patch(client, owner, root, status=end)
@@ -217,7 +234,7 @@ def test_subtasks_only_goes_with_done(client: TestClient, owner: Headers) -> Non
     root, _ = _tree(client, owner)
     r = _patch(client, owner, root, status="in_progress", subtasks="complete")
     assert r.status_code == 400
-    assert _status(client, owner, root) == "backlog"
+    assert _status(client, owner, root) == "todo"
 
 
 def test_closing_every_subtask_leaves_the_parent_open(
@@ -274,14 +291,17 @@ def test_done_creates_exactly_one_to_do_occurrence(
     assert successor["due_date"] == "2026-03-02"
 
 
-def test_the_next_occurrence_and_its_subtasks_skip_backlog(
+def test_the_next_occurrence_and_its_subtasks_start_in_to_do(
     client: TestClient, owner: Headers
 ) -> None:
-    # The decision was made when the series was set up (ADR-0008): a new
-    # recurring task starts in Backlog like any other, its successors in To do.
+    # The decision was made when the series was set up (ADR-0008): whatever
+    # status the done occurrence and its subtasks were in, the next ones
+    # start in To do. Backlog here, so a copied status would show.
     task = _recurring(client, owner)
-    assert task["status"] == "backlog"
-    _create(client, owner, title="Fill the can", parent_id=task["id"])
+    _patch(client, owner, task["id"], status="backlog")
+    _create(
+        client, owner, title="Fill the can", parent_id=task["id"], status="backlog"
+    )
     _patch(client, owner, task["id"], status="done", subtasks="leave_uncompleted")
 
     successor = next(t for t in _occurrences(client, owner) if t["status"] != "done")
@@ -379,7 +399,7 @@ def test_bulk_refuses_to_reopen_an_earlier_occurrence(
 def test_bulk_open_moves_ignore_open_subtasks(
     client: TestClient, owner: Headers
 ) -> None:
-    root, child = _tree(client, owner)
+    root, child = _tree(client, owner, child_status="backlog")
     assert (
         _bulk(client, owner, task_ids=[root], status="in_progress").status_code == 200
     )
@@ -390,7 +410,7 @@ def test_bulk_subtasks_only_goes_with_done(client: TestClient, owner: Headers) -
     root, _ = _tree(client, owner)
     r = _bulk(client, owner, task_ids=[root], status="waiting", subtasks="complete")
     assert r.status_code == 400
-    assert _status(client, owner, root) == "backlog"
+    assert _status(client, owner, root) == "todo"
 
 
 # --- Activity log -------------------------------------------------------------
@@ -410,7 +430,7 @@ def test_each_kind_of_move_is_logged_once(client: TestClient, owner: Headers) ->
     ]
     assert entries[0]["details"] == {
         "title": "Call the bank",
-        "from": "backlog",
+        "from": "todo",
         "to": "in_progress",
         "kind": "task_status_changed",
     }

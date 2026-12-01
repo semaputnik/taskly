@@ -301,7 +301,7 @@ def test_moving_between_open_statuses_leaves_subtasks_alone(
 
     result = update_task_body(db, caller, task_id=root["id"], status=TaskStatus.WAITING)
     assert result["status"] == "waiting"
-    assert _get(client, owner, sub["id"])["status"] == "backlog"
+    assert _get(client, owner, sub["id"])["status"] == "todo"
 
 
 # --- Recurrence: the due-date scope, reopening the latest occurrence --------

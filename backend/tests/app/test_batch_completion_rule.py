@@ -56,7 +56,7 @@ def test_the_completed_filter_and_the_mcp_narration_agree(
         for n in range(2)
     ]
     if status is not None:
-        # Every task starts in Backlog. A batch that "changes" a task to the
+        # Every task starts in To do. A batch that "changes" a task to the
         # status it is already in writes no entry at all (`app.activity._write`
         # only logs a transaction that actually changed something) — which
         # would make this test pass for the wrong reason, by finding no entry

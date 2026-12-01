@@ -33,13 +33,15 @@ class TaskStatus(StrEnum):
     whether the work is decided on and who holds the next move. Declared in
     the order the interface lists them.
 
-    A new task starts in `backlog`. A bot user hands finished work over by
+    A new task starts in `todo` (ADR-0014). A bot user hands finished work over by
     moving it to `review` and assigning it to the owner; entering review
     does not change the assignee on its own (FR-01.4a).
     """
 
-    # Written down but not yet decided on. Where every new task starts.
+    # Written down but not yet decided on. A task gets here only when moved
+    # here or created here by name.
     BACKLOG = "backlog"
+    # Where every new task starts.
     TODO = "todo"
     IN_PROGRESS = "in_progress"
     # The doer has finished and the next move is the owner's: check the work
@@ -317,7 +319,7 @@ class TaskCreate(TaskBase):
     # The owner's id, or the id of one of the owner's bot users (FR-01.7).
     assignee_id: uuid.UUID | None = None
     recurrence: Recurrence | None = None
-    status: TaskStatus = TaskStatus.BACKLOG
+    status: TaskStatus = TaskStatus.TODO
 
 
 # Properties to receive via API on update, all are optional
@@ -382,7 +384,7 @@ class Task(TaskBase, table=True):
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     status: TaskStatus = Field(
-        default=TaskStatus.BACKLOG,
+        default=TaskStatus.TODO,
         # Stored by value, so the partial index above reads the API's words.
         sa_type=SAEnum(  # type: ignore
             TaskStatus,
