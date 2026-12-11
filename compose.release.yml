@@ -46,7 +46,7 @@ x-taskly: &taskly
 services:
 
   proxy:
-    image: traefik:v3.7
+    image: traefik:v3.8
     restart: always
     ports:
       # Listen on port 80, default for HTTP, necessary to redirect to HTTPS
