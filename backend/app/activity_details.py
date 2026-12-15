@@ -101,6 +101,23 @@ DETAILS_TASK = "task"
 DETAILS_TASK_IDS = "task_ids"
 DETAILS_CHANGES = "changes"
 DETAILS_STATUS = "status"
+# What a batch recorded before statuses existed (#99), in place of `status`:
+# `true` for a batch that completed its tasks, `false` for one that reopened
+# them. The writer no longer produces it; the log keeps it for ever (FR-10.4).
+DETAILS_COMPLETED = "completed"
+
+# Every Python site that decides whether a `tasks_bulk_changed` entry counts
+# as a completion (#321, #339), by dotted name. A new site registers here:
+# `tests/app/test_batch_completion_rule.py` finds every top-level definition
+# under `app/` that reads `DETAILS_COMPLETED`, fails on one missing from this
+# list, and runs each listed site over the same rows to hold them to one
+# answer. The web UI's `describeBatch` (`frontend/src/components/Activity/
+# entryWords.ts`) is the one site no Python test can reach, and the only one
+# kept by hand.
+BATCH_COMPLETION_SITES = (
+    "app.activity_log._BULK_COMPLETION",
+    "app.mcp.tools.search_activity._describe_batch_changes",
+)
 DETAILS_PROJECT = "project"
 
 

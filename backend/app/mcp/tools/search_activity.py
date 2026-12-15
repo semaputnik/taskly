@@ -45,6 +45,8 @@ from sqlmodel import Session
 
 from app import crud
 from app.activity_details import (
+    DETAILS_COMPLETED,
+    DETAILS_STATUS,
     ActivityDetailsPublic,
     AssigneeRef,
     AttachmentAddedDetailsPublic,
@@ -482,18 +484,26 @@ def _describe_batch_changes(changes: dict[str, Any]) -> str:
     entryWords.ts`'s own `describeBatch` uses (that file absorbed
     `ActivityDescription.tsx`'s copy in #300).
 
-    The `status == TaskStatus.DONE` test below is one of three places that
-    decide whether a batch counts as a completion (#321): `app.activity_log.
-    _BULK_COMPLETION` is what the log's own `kind=completed` filter narrows
-    by, and `describeBatch` decides the same thing a third time for the web
-    UI. See `_BULK_COMPLETION`'s own comment for why a shared constant
-    cannot cross the Python/TypeScript line, and
-    `tests/app/test_batch_completion_rule.py` for the test that keeps this
-    site and that one from disagreeing.
+    Its checks run in `describeBatch`'s order: first the pre-statuses
+    `completed` key (`DETAILS_COMPLETED`, "completed" or "reopened", #339),
+    then `status`.
+
+    Those two tests are one of three places that decide whether a batch
+    counts as a completion (#321): `app.activity_log._BULK_COMPLETION` is
+    what the log's own `kind=completed` filter narrows by, and
+    `describeBatch` decides the same thing a third time for the web UI. See
+    `_BULK_COMPLETION`'s own comment for why a shared constant cannot cross
+    the Python/TypeScript line. This site is registered in
+    `app.activity_details.BATCH_COMPLETION_SITES`, and
+    `tests/app/test_batch_completion_rule.py` keeps it and the filter from
+    disagreeing, over rows today's writer produces and over legacy ones.
     """
     said = []
-    if "status" in changes:
-        status = changes["status"]
+    # Batches from before statuses recorded `completed` instead (#339).
+    if DETAILS_COMPLETED in changes:
+        said.append("completed" if changes[DETAILS_COMPLETED] else "reopened")
+    if DETAILS_STATUS in changes:
+        status = changes[DETAILS_STATUS]
         said.append(
             "completed"
             if status == TaskStatus.DONE

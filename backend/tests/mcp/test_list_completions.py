@@ -35,7 +35,7 @@ from sqlmodel import Session, col, select
 
 from app.core.config import settings
 from app.mcp.tools.list_completions import list_completions_body
-from app.models import ActivityAction, ActivityEntry, Task
+from app.models import ActivityAction, ActivityEntityType, ActivityEntry, Task
 from tests.utils.accounts import (
     ALL_PERMISSIONS,
     create_bot_user,
@@ -44,6 +44,7 @@ from tests.utils.accounts import (
     create_task_record,
     create_user_headers,
     delete_task,
+    my_id,
     token_headers,
 )
 from tests.utils.counting import counting
@@ -207,6 +208,49 @@ def test_a_batch_completion_produces_a_row_per_task(
     assert all(row["closed"] == _at(1).isoformat() for row in rows)
     assert result["summary"]["completions"] == 3
     assert result["summary"]["distinct_tasks"] == 3
+
+
+def test_a_pre_statuses_batch_completion_produces_a_row_per_task(
+    client: TestClient, db: Session
+) -> None:
+    """
+    A batch written before statuses existed recorded `completed` and no
+    `status` (#339). It was a completion and counts as one; the reopening
+    batch of the same era does not. Inserted straight into the table, since
+    today's writer cannot produce either shape.
+    """
+    owner = create_user_headers(client, db)
+    owner_id = uuid.UUID(my_id(client, owner))
+    project_id = create_project(client, owner)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    )
+    caller = caller_for(db, headers)
+    first = create_task_record(client, owner, "First", project_id=project_id)
+    second = create_task_record(client, owner, "Second", project_id=project_id)
+    for completed, when in ((True, _at(2)), (False, _at(1))):
+        db.add(
+            ActivityEntry(
+                owner_id=owner_id,
+                actor_id=owner_id,
+                action=ActivityAction.TASKS_BULK_CHANGED,
+                entity_type=ActivityEntityType.TASK,
+                entity_id=uuid.UUID(first["id"]),
+                created_at=when,
+                details={
+                    "task_count": 2,
+                    "task_ids": [first["id"], second["id"]],
+                    "changes": {"completed": completed},
+                },
+            )
+        )
+    db.commit()
+
+    result = list_completions_body(db, caller, since=SINCE, until=UNTIL)
+    rows = _rows(result)
+    assert {row["title"] for row in rows} == {"First", "Second"}
+    assert all(row["closed"] == _at(2).isoformat() for row in rows)
+    assert result["summary"]["completions"] == 2
 
 
 def test_a_reopened_and_reclosed_task_is_two_completions_of_one_task(
