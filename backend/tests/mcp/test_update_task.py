@@ -500,6 +500,21 @@ def test_clear_recurrence_stops_the_series(client: TestClient, db: Session) -> N
     assert result["due_date"] == "2026-03-02"
 
 
+def test_a_call_that_leaves_the_recurrence_alone_reports_the_one_it_has(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    task = create_recurring_task(client, owner, date(2026, 3, 2), project_id=project_id)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    result = update_task_body(db, caller, task_id=task["id"], title="Renamed")
+    assert result["recurrence"] == {"frequency": "weekly", "interval_days": None}
+
+
 def test_sending_recurrence_and_clearing_it_at_once_is_refused(
     client: TestClient, db: Session
 ) -> None:

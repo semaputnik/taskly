@@ -12,6 +12,7 @@ assertion here means the operation set the actor itself.
 """
 
 import uuid
+from datetime import date
 
 import pytest
 from sqlmodel import Session, col, select
@@ -21,6 +22,8 @@ from app.api.deps import Caller
 from app.core.db import engine
 from app.models import (
     ActivityEntry,
+    Recurrence,
+    RecurrenceFrequency,
     BotPermissions,
     BotScope,
     BotUserCreate,
@@ -31,7 +34,7 @@ from app.models import (
     UserCreate,
 )
 from app.refusals import Refusal
-from app.tasks import complete
+from app.tasks import UpdateResult, complete, update
 from tests.utils.utils import random_email
 
 
@@ -137,6 +140,58 @@ def test_complete_decides_access_itself() -> None:
         with pytest.raises(Refusal) as exc_info:
             complete(session, caller, task.id, TaskUpdate(status=TaskStatus.DONE))
         assert exc_info.value.status == 403
+
+        owner_row = session.get(User, owner.id)
+        assert owner_row is not None
+        session.delete(owner_row)
+        session.commit()
+
+
+WEEKLY = Recurrence(frequency=RecurrenceFrequency.WEEKLY)
+DAILY = Recurrence(frequency=RecurrenceFrequency.DAILY)
+
+
+@pytest.mark.parametrize(
+    ("before", "change", "after"),
+    [
+        pytest.param(None, {"recurrence": WEEKLY}, WEEKLY, id="starting"),
+        pytest.param(WEEKLY, {"recurrence": DAILY}, DAILY, id="changing"),
+        pytest.param(WEEKLY, {"recurrence": None}, None, id="clearing"),
+        pytest.param(WEEKLY, {"title": "Renamed"}, WEEKLY, id="leaving it alone"),
+    ],
+)
+def test_update_reports_the_recurrence_the_task_has_after_the_act(
+    before: Recurrence | None,
+    change: dict[str, object],
+    after: Recurrence | None,
+) -> None:
+    """
+    #341: `UpdateResult.recurrence` is the task's recurrence once the request
+    has been applied, so a caller reports it without knowing whether this
+    request is the one that changed it.
+    """
+    with Session(engine) as session:
+        owner = crud.create_user(
+            session=session, user_create=UserCreate(email=random_email())
+        )
+        inbox = crud.get_inbox_project(session=session, owner_id=owner.id)
+        task = crud.create_task(
+            session=session,
+            task_create=TaskCreate(
+                title="Water the plants",
+                due_date=date(2026, 3, 2),
+                recurrence=before,
+            ),
+            project_id=inbox.id,
+            owner_id=owner.id,
+            reporter=crud.Reporter(user_id=owner.id),
+        )
+
+        caller = Caller(owner_id=owner.id, user=owner)
+        result = update(session, caller, task.id, TaskUpdate(**change))
+
+        assert isinstance(result, UpdateResult)
+        assert result.recurrence == after
 
         owner_row = session.get(User, owner.id)
         assert owner_row is not None

@@ -135,7 +135,8 @@ def _check_recurrence_update(
 ) -> Recurrence | None:
     """
     Everything an update has to get right about the task's series. Returns
-    the recurrence the task has now, which it read to decide.
+    the recurrence the task had before this request, which it read to
+    decide — `update` reports the one it has after (#341).
 
     Private: `update`, below, is this module's only caller now that
     `update_task` (the route) delegates to it instead of calling this
@@ -466,9 +467,9 @@ class UpdateResult:
     What changing a task — short of closing it — produced (#275, #282): the
     task exactly as `crud.update_task` left it, the project it belongs to
     now (so a caller never re-derives where it landed after a move), and the
-    recurrence `_check_recurrence_update` already read while deciding
-    whether a due-date move needed a scope (so a caller never reads it back
-    a second time just to report it).
+    recurrence the task has once the request is applied — the one it just
+    started, changed or stopped, or the one it already had (#341) — so a
+    caller reports it without knowing whether this request changed it.
 
     Never what `update` returns for a request that closes the task: that
     case is `complete`'s own act, delegated to whole, and `CompleteResult`
@@ -522,7 +523,7 @@ def update(
             _unique_tag_names(task_in.tags) if task_in.tags is not None else None
         )
         access.authorize_tag_names(session, caller, tag_names)
-        recurrence = _check_recurrence_update(
+        recurrence_before = _check_recurrence_update(
             session=session, task=task, task_in=task_in
         )
 
@@ -567,6 +568,13 @@ def update(
             assignee=assignee,
             tag_names=tag_names,
             commit=False,
+        )
+        # The read the scope check already made is still the task's own
+        # unless this request set one; that one is read back as stored.
+        recurrence = (
+            crud.get_recurrences(session=session, tasks=[task])[task.id]
+            if "recurrence" in task_in.model_fields_set
+            else recurrence_before
         )
     return UpdateResult(task=task, project=project, recurrence=recurrence)
 

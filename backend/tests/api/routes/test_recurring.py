@@ -260,6 +260,17 @@ def test_a_task_stops_recurring_when_its_recurrence_is_cleared(
     )
 
 
+def test_a_request_that_leaves_the_recurrence_alone_reports_the_one_it_has(
+    client: TestClient, db: Session
+) -> None:
+    headers = new_user_headers(client, db)
+    task = create_recurring_task(client, headers, date(2026, 3, 2))
+
+    r = _patch(client, headers, task["id"], title="Water the ferns")
+    assert r.status_code == 200, r.text
+    assert r.json()["recurrence"] == {"frequency": "weekly", "interval_days": None}
+
+
 def test_a_completed_task_cannot_change_how_it_recurs(
     client: TestClient, db: Session
 ) -> None:
@@ -285,6 +296,7 @@ def test_changing_the_rule_restarts_the_schedule_from_this_occurrence(
 
     r = _patch(client, headers, second["id"], recurrence={"frequency": "daily"})
     assert r.status_code == 200, r.text
+    assert r.json()["recurrence"] == {"frequency": "daily", "interval_days": None}
 
     third = _complete_and_get_next(client, headers, second["id"])
     assert third["due_date"] == "2026-03-10"
