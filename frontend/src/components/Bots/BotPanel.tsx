@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { type BotScope, BotsService, type BotUserPublic } from "@/client"
 import { useRecordPanel } from "@/components/Records/panels"
@@ -79,7 +79,12 @@ export function BotPanel() {
         ) : undefined
       }
     >
-      {capturing ? <NewBotUser /> : bot ? <BotRecord bot={bot} /> : null}
+      {capturing ? (
+        <NewBotUser />
+      ) : bot ? (
+        // Keyed, so walking to another bot user starts its scope afresh.
+        <BotRecord key={bot.id} bot={bot} />
+      ) : null}
     </RecordPanel>
   )
 }
@@ -97,14 +102,28 @@ function BotRecord({ bot }: { bot: BotUserPublic }) {
   // save is in flight. Building each change from the server's copy would let
   // a second tick land before the first came back and quietly undo it.
   const [scope, setScope] = useState(bot.scope)
+  // Scope saves still on their way. The server's copy refetched after an
+  // earlier save is behind any tick made since, so it only replaces the
+  // reader's copy once nothing is in flight: taking it sooner would undo that
+  // tick on screen, and the next change built from it would undo it on the
+  // server too (issue #371). `settled` moves when the last save comes back,
+  // so the server's copy is taken then even if it arrived while waiting.
+  const inFlight = useRef(0)
+  const [settled, setSettled] = useState(0)
   // React Query keeps the identity of data that did not change, so this
   // follows the server without undoing an edit that has not landed yet.
-  useEffect(() => setScope(bot.scope), [bot.scope])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `settled` is the cue to take the server's copy once every save is back
+  useEffect(() => {
+    if (inFlight.current === 0) setScope(bot.scope)
+  }, [bot.scope, settled])
 
   const change = async (next: BotScope) => {
     const previous = scope
     setScope(next)
+    inFlight.current += 1
     const saved = await save(next)
+    inFlight.current -= 1
+    if (inFlight.current === 0) setSettled((count) => count + 1)
     // A refused save leaves the box as the server holds it: the toast says
     // what went wrong, and a box that stayed ticked would say it was granted.
     if (!saved) setScope((current) => (current === next ? previous : current))
