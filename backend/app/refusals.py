@@ -76,8 +76,9 @@ class RefusalCode(StrEnum):
 
     # A bot never reaches an archived project, whichever action asked
     # (FR-05.13), and a human writing into one is refused the same way,
-    # worded for what would undo it (FR-05.12, #309). The two call sites
-    # share the code; the status and the wording differ by who is asking.
+    # worded for what would undo it (FR-05.12, #309). The call sites share
+    # the code; the status and the wording differ by who is asking, and a
+    # batch's own per-task entry names the task as well (#332).
     PROJECT_ARCHIVED = "project_archived"
 
     # A bot asking after a project outside its scope (FR-08.8, #309).
@@ -306,7 +307,8 @@ def project_archived(project: Project) -> Refusal:
     gives — a human included: archiving freezes the project whole until it
     is unarchived (FR-05.12). The same code as the two bot-only refusals
     above, a different status and a different sentence: this one says what
-    would undo it.
+    would undo it. `task_in_archived_project` below is the same refusal for
+    one task among a batch's; a change to one sentence is a change to both.
     """
     return Refusal(
         code=RefusalCode.PROJECT_ARCHIVED,
@@ -314,6 +316,25 @@ def project_archived(project: Project) -> Refusal:
         message=(
             f"The project “{project.name}” is archived, so it and its tasks "
             "are read-only. Unarchive it to make changes."
+        ),
+        extra={"project_id": str(project.id)},
+    )
+
+
+def task_in_archived_project(task: Task, project: Project) -> Refusal:
+    """
+    `project_archived` above, for one task in a batch (`app.access.get_tasks`,
+    story 29): a batch refuses several tasks at once, so each refusal names
+    which task it is about, and carries the same remedy (#332). Read only for
+    its code and message, which become a `TaskRefusal` entry in the batch's
+    list rather than an HTTP body of their own.
+    """
+    return Refusal(
+        code=RefusalCode.PROJECT_ARCHIVED,
+        status=409,
+        message=(
+            f"“{task.title}” is in the archived project “{project.name}”, so "
+            "it is read-only. Unarchive the project to make changes."
         ),
         extra={"project_id": str(project.id)},
     )

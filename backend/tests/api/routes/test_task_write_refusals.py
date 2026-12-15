@@ -572,6 +572,40 @@ def test_updating_a_task_in_an_archived_project_is_refused_by_name_for_the_owner
     }
 
 
+def test_a_batch_names_each_task_it_refuses_in_an_archived_project(
+    client: TestClient, db: Session
+) -> None:
+    """
+    The per-task shape of the archive refusal, as a batch (`POST /tasks/bulk`,
+    human-only) lists it. Changed on purpose by #332, which moved it into
+    `app.refusals` beside `project_archived` and gave it the remedy the
+    single-task sentence above already had. Before:
+
+        “T” is in the archived project “Shelved”, which is read-only.
+    """
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner, "Shelved")
+    task = create_task_record(client, owner, "T", project_id=project_id)
+    assert archive_project(client, owner, project_id).status_code == 200
+
+    r = client.post(
+        f"{API}/tasks/bulk",
+        headers=owner,
+        json={"task_ids": [task["id"]], "priority": "P1"},
+    )
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"]["refusals"] == [
+        {
+            "task_id": task["id"],
+            "code": "project_archived",
+            "message": (
+                "“T” is in the archived project “Shelved”, so it is read-only. "
+                "Unarchive the project to make changes."
+            ),
+        }
+    ]
+
+
 def test_a_task_must_belong_to_a_project(client: TestClient, db: Session) -> None:
     """
     REST-only: nothing in `update_task` (the MCP tool)'s `project` argument

@@ -17,13 +17,15 @@ import uuid
 import pytest
 from fastapi import HTTPException
 
-from app.models import Task
+from app.models import Project, Task
 from app.refusals import (
     OpenSubtask,
     Refusal,
     RefusalCode,
     TaskHasUncompletedSubtasks,
+    project_archived,
     task_has_uncompleted_subtasks,
+    task_in_archived_project,
 )
 
 
@@ -63,3 +65,26 @@ def test_a_refusal_with_no_open_subtasks_still_carries_an_empty_list() -> None:
     """Never `None` where the payload's own type promises a list — a caller reads `payload.subtasks` unconditionally."""
     refusal = task_has_uncompleted_subtasks([])
     assert refusal.payload == TaskHasUncompletedSubtasks(subtasks=[])
+
+
+def test_both_archived_project_refusals_say_what_would_undo_them() -> None:
+    """
+    The single-task refusal and the per-task one a batch lists (#332) share
+    the code and the remedy; the batch one names the task too, since a batch
+    refuses several and its caller needs to know which.
+    """
+    project = Project(name="Shelved", owner_id=uuid.uuid4())
+    task = Task(title="Frozen", owner_id=project.owner_id)
+
+    single = project_archived(project)
+    in_batch = task_in_archived_project(task, project)
+
+    assert single.code is in_batch.code is RefusalCode.PROJECT_ARCHIVED
+    assert single.message == (
+        "The project “Shelved” is archived, so it and its tasks are read-only. "
+        "Unarchive it to make changes."
+    )
+    assert in_batch.message == (
+        "“Frozen” is in the archived project “Shelved”, so it is read-only. "
+        "Unarchive the project to make changes."
+    )
