@@ -13,6 +13,16 @@ Issues and specs for this repo live as GitHub issues in `semaputnik/taskly`. Use
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone. Note this repo also has an `upstream` remote pointing at `fastapi/full-stack-fastapi-template`, which it was bootstrapped from — **never** create issues there. Pass `--repo semaputnik/taskly` when there is any doubt.
 
+## How the software factory uses issues
+
+`/factory run` (`.claude/skills/factory/SKILL.md`) builds open issues labelled `ready-for-agent`, through `factory/bin/job`, which does every read and write:
+
+- **Picking up**: open `ready-for-agent` issues whose blockers have all landed. Blockers are GitHub's native issue dependencies, plus any `Blocked by: #n, #n` line in the body; a blocker counts as resolved once it is closed or labelled `landed`.
+- **The spec**: an issue's parent (GitHub sub-issues), or the issue a `Part of #n` line names, is copied next to it as the feature spec. `/to-spec` and `/to-tickets` produce exactly this shape.
+- **Labels it sets**: `claimed` while it works, `needs-info` with its questions as a comment, `ready-for-human` with the reason as a comment, `landed` with the commit as a comment. It never sets `wontfix` and never closes an issue: the iteration → master pull request does, with `Closes #n`.
+- **Answering a question**: reply in a comment, then put the issue back to `ready-for-agent`; the next run picks it up again with the comments.
+- **Who is heard**: this repository is public, so the factory takes issues opened by the owner or collaborators only, and copies only their comments to the agents.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_

@@ -34,13 +34,14 @@ If any of these files don't exist, **proceed silently**. Don't flag their absenc
 │       ├── 0012-mcp-lives-in-the-app-and-authenticates-as-a-bot-user.md
 │       ├── 0013-one-act-one-transaction.md
 │       ├── 0014-new-tasks-start-in-to-do.md
-│       └── 0015-every-task-has-an-assignee.md
+│       ├── 0015-every-task-has-an-assignee.md
+│       └── 0016-the-factory-lands-on-the-iteration-branch.md
 ├── backend/
 ├── frontend/
 └── packages/
 ```
 
-Next ADR number: **0016**.
+Next ADR number: **0017**.
 
 ## Use the glossary's vocabulary
 

@@ -12,7 +12,16 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
-Of these, only `wontfix` currently exists in `semaputnik/taskly`. Create the other four on first use:
+Two execution states sit outside the triage roles. Skills and people don't set them; the software factory (`factory/bin/job`) does:
+
+| Label     | Meaning                                                                                  |
+| --------- | ---------------------------------------------------------------------------------------- |
+| `claimed` | The factory is working on it                                                             |
+| `landed`  | The work landed on the iteration branch; the issue closes when the iteration reaches master |
+
+An issue carries one of these status labels at a time; the factory removes the others when it sets one.
+
+All five triage labels exist in `semaputnik/taskly`. `factory/bin/job` creates `claimed` and `landed` the first time it needs them. Should a label go missing, create it on first use:
 
 ```sh
 gh label create ready-for-agent --description "Fully specified, ready for an AFK agent" --color 0e8a16

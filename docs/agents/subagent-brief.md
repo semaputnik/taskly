@@ -1,7 +1,9 @@
 # Running issues through subagents
 
 How the main session runs a batch of issues through implementer subagents, and the
-brief each subagent gets. Written from the first batch (#130, #134–#140, iteration
+brief each subagent gets. For `ready-for-agent` issues, the software factory
+(`/factory run`, ADR 0016) now does this end to end; this brief stays for work run
+outside it. Written from the first batch (#130, #134–#140, iteration
 `iteration-2026-10-05`); every rule below is there because its absence cost time.
 
 ## The coordinator
