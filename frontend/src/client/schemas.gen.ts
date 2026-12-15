@@ -2520,6 +2520,18 @@ export const TaskBulkUpdateSchema = {
             ],
             title: 'Due Date'
         },
+        scheduled_date: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Scheduled Date'
+        },
         project_id: {
             anyOf: [
                 {
@@ -2651,6 +2663,18 @@ export const TaskCreateSchema = {
                 }
             ],
             title: 'Due Date'
+        },
+        scheduled_date: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Scheduled Date'
         },
         priority: {
             anyOf: [
@@ -2922,6 +2946,18 @@ export const TaskPublicSchema = {
                 }
             ],
             title: 'Due Date'
+        },
+        scheduled_date: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Scheduled Date'
         },
         priority: {
             anyOf: [
@@ -3415,6 +3451,18 @@ export const TaskUpdateSchema = {
                 }
             ],
             title: 'Due Date'
+        },
+        scheduled_date: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Scheduled Date'
         },
         priority: {
             anyOf: [

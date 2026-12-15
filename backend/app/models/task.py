@@ -88,6 +88,7 @@ class TaskBulkUpdate(SQLModel):
     subtasks: SubtaskCompletion | None = None
     priority: TaskPriority | None = None
     due_date: date | None = None
+    scheduled_date: date | None = None
     project_id: uuid.UUID | None = None
     # As in `TaskUpdate`: `null` is refused.
     assignee_id: uuid.UUID | None = None
@@ -292,7 +293,10 @@ class TaskBase(SQLModel):
     description: str | None = Field(default=None, max_length=2000)
     # Date only, no time of day: storing a timestamp would let timezone
     # conversion shift the date the user actually picked.
+    # The due date is the hard deadline; the scheduled date is the day the
+    # work is planned for. Neither ever moves the other (ADR-0017).
     due_date: date | None = None
+    scheduled_date: date | None = None
     priority: TaskPriority | None = None
 
 
@@ -316,6 +320,9 @@ class TaskUpdate(SQLModel):
     title: str | None = Field(default=None, max_length=255)
     description: str | None = Field(default=None, max_length=2000)
     due_date: date | None = None
+    # A plain edit even on a recurring occurrence: `due_date_scope` is about
+    # the due date only.
+    scheduled_date: date | None = None
     priority: TaskPriority | None = None
     project_id: uuid.UUID | None = None
     # The owner's id, or the id of one of the owner's bot users (FR-01.7).

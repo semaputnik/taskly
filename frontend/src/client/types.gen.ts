@@ -1529,6 +1529,10 @@ export type TaskBulkUpdate = {
      */
     due_date?: string | null;
     /**
+     * Scheduled Date
+     */
+    scheduled_date?: string | null;
+    /**
      * Project Id
      */
     project_id?: string | null;
@@ -1596,6 +1600,10 @@ export type TaskCreate = {
      * Due Date
      */
     due_date?: string | null;
+    /**
+     * Scheduled Date
+     */
+    scheduled_date?: string | null;
     priority?: TaskPriority | null;
     /**
      * Tags
@@ -1721,6 +1729,10 @@ export type TaskPublic = {
      * Due Date
      */
     due_date?: string | null;
+    /**
+     * Scheduled Date
+     */
+    scheduled_date?: string | null;
     priority?: TaskPriority | null;
     /**
      * Id
@@ -1951,6 +1963,10 @@ export type TaskUpdate = {
      * Due Date
      */
     due_date?: string | null;
+    /**
+     * Scheduled Date
+     */
+    scheduled_date?: string | null;
     priority?: TaskPriority | null;
     /**
      * Project Id
