@@ -604,6 +604,10 @@ def _resolve_bot_id(session: Session, owner_id: uuid.UUID, raw: str) -> uuid.UUI
     )
 
 
+# Who acted, when the entry names a bot user the lookup cannot find (#334).
+UNRESOLVED_BOT_ACTOR = "a deleted bot user"
+
+
 def actor_label(bot: BotUserRef | None) -> str:
     """
     Who acted, read back the way every tool that names one renders it:
@@ -626,7 +630,7 @@ class HasActor(Protocol):
     column on `ActivityEntry` itself, or `list_completions`'s own `_Actor`
     dataclass, built from the same two fields off an entry it has already
     expanded away from. Exactly one of the two is ever set — never both,
-    never neither — the same invariant `actor_label_of` below asserts.
+    never neither (the table's own `activityentry_one_actor` check).
 
     Declared as read-only properties rather than plain attributes: a plain
     attribute in a `Protocol` asks a structural match to be read-*and*-write
@@ -649,16 +653,30 @@ def actor_label_of(actor: HasActor, bots: Mapping[uuid.UUID, BotUserRef]) -> str
     used to carry byte-identical four-line wrappers here, differing only in
     the annotated type of this argument (#321) — a review once read them as
     pure pass-throughs to `actor_label`, which they are not: reading an
-    actor down to a bot or the owner, and asserting a bot a completion names
-    is still there to be named (FR-08.19), is real work, done once rather
+    actor down to a bot or the owner, and degrading when a bot it names
+    cannot be found, is real work, done once rather
     than twice now that `HasActor` says in the type what both bodies already
     agreed on in the data.
+
+    A bot user the lookup cannot resolve reads as `UNRESOLVED_BOT_ACTOR`
+    rather than failing the page (#334): the entry records no name of its
+    own to fall back to, and one unreadable actor must not cost every other
+    row, the same reasoning `app.activity_details.to_public` follows for
+    unreadable details.
     """
     if actor.actor_id is not None:
         return actor_label(None)
-    assert actor.actor_bot_user_id is not None
-    bot = bots.get(actor.actor_bot_user_id)
-    assert bot is not None, "a bot user is kept, not removed, once it acted (FR-08.19)"
+    # A bot user is kept, not removed, once it acted (FR-08.19), so this
+    # lookup should always find it; should that invariant ever break (a row
+    # hard-deleted outside the soft-delete path, a data fix), the row still
+    # reads.
+    bot = (
+        bots.get(actor.actor_bot_user_id)
+        if actor.actor_bot_user_id is not None
+        else None
+    )
+    if bot is None:
+        return UNRESOLVED_BOT_ACTOR
     return actor_label(bot)
 
 

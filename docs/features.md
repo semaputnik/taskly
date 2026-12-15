@@ -660,7 +660,9 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   `what` (one short phrase, ported from the web UI's own
   `ActivityDescription.tsx`, there being no backend description of an entry
   before this), and `subject` (the task, project or tag it happened to, with
-  its id, or, for a batch, the selection it acted on) — never inviting a
+  its id, or, for a batch, the selection it acted on; none for a comment or
+  attachment entry whose recorded details cannot be read, rather than a
+  guessed task) — never inviting a
   restore this bot user cannot perform. `count` is every entry the filters
   matched, and a `truncated` answer names one filter (`narrow_with`) still
   free to narrow with. Refused by name without `read_activity` (FR-08.9); a

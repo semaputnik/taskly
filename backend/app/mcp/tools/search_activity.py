@@ -95,6 +95,7 @@ from app.mcp.conventions import (
 )
 from app.mcp.server import mcp_server
 from app.models import (
+    ActivityEntityType,
     ActivityEntry,
     ActivityKind,
     ActivityOrder,
@@ -183,7 +184,8 @@ def search_activity(
     Each result is one compact line: `at` (when), `actor` ("owner", or a bot
     user by name), `what` (one short phrase), and `subject` — the task,
     project or tag it happened to, with its id, or, for a batch, the
-    selection it acted on. `count` is every entry the filters matched, not
+    selection it acted on; `null` for a comment or attachment entry whose
+    recorded details cannot be read, rather than a guess at its task. `count` is every entry the filters matched, not
     only this page; a `truncated` answer names one filter (`narrow_with`)
     still free to narrow with.
     """
@@ -295,7 +297,9 @@ def _rows(session: Session, entries: Sequence[ActivityEntry]) -> list[dict[str, 
 # Subjects: the task, project, tag, or batch an entry is about
 
 
-def _subject(decoded: ActivityDetailsPublic, entry: ActivityEntry) -> dict[str, Any]:
+def _subject(
+    decoded: ActivityDetailsPublic, entry: ActivityEntry
+) -> dict[str, Any] | None:
     match decoded:
         # A batch deletion or restore names no task ids, only a count; a
         # bulk status change names them in `task_ids`. Either way the
@@ -347,14 +351,7 @@ def _subject(decoded: ActivityDetailsPublic, entry: ActivityEntry) -> dict[str, 
                 "name": decoded.name or "Untitled tag",
             }
         case UnrecognizedDetailsPublic():
-            # A row this module could not make sense of at all: the one
-            # thing it can still say is the entry's own id (`to_public`'s
-            # own degrade-one-line-not-the-page reasoning).
-            return {
-                "type": "task",
-                "id": short_id(entry.entity_id),
-                "title": "Untitled task",
-            }
+            return _unrecognized_subject(entry)
         case _:
             # Every task-shaped action but the three cases above: it names
             # one task, with a `title`.
@@ -363,6 +360,36 @@ def _subject(decoded: ActivityDetailsPublic, entry: ActivityEntry) -> dict[str, 
                 "id": short_id(entry.entity_id),
                 "title": decoded.title or "Untitled task",
             }
+
+
+def _unrecognized_subject(entry: ActivityEntry) -> dict[str, Any] | None:
+    """
+    The subject of a row whose `details` this module could not make sense
+    of at all (`to_public`'s own degrade-one-line-not-the-page reasoning,
+    #334). `entity_type` and `entity_id` are columns, reliable exactly when
+    the details are not, so a task, project or tag is still named as what
+    it is. A comment or attachment names its task only inside the details
+    that failed to decode, so it gets no subject rather than a guessed one:
+    its own id under `task` would be a handle to a task that does not exist.
+    The web UI's `entryWords.ts` drops the link for the same two.
+    """
+    match entry.entity_type:
+        case ActivityEntityType.TASK:
+            return {
+                "type": "task",
+                "id": short_id(entry.entity_id),
+                "title": "Untitled task",
+            }
+        case ActivityEntityType.PROJECT:
+            return {
+                "type": "project",
+                "id": str(entry.entity_id),
+                "name": "Untitled project",
+            }
+        case ActivityEntityType.TAG:
+            return {"type": "tag", "id": str(entry.entity_id), "name": "Untitled tag"}
+        case _:
+            return None
 
 
 # What happened: one short phrase per action, ported from the web UI's own

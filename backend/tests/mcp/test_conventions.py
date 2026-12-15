@@ -25,6 +25,7 @@ from app import crud
 from app.api.deps import Caller
 from app.mcp.conventions import (
     actor_label,
+    actor_label_of,
     name_tasks,
     narrow_hint,
     resolve_actor,
@@ -497,3 +498,25 @@ def test_actor_label_of_a_live_bot_is_its_name() -> None:
 def test_actor_label_of_a_deleted_bot_appends_deleted() -> None:
     bot = BotUserRef(id=uuid.uuid4(), name="Agent", deleted=True)
     assert actor_label(bot) == "Agent (deleted)"
+
+
+class _Actor:
+    def __init__(
+        self, actor_id: uuid.UUID | None, actor_bot_user_id: uuid.UUID | None
+    ) -> None:
+        self.actor_id = actor_id
+        self.actor_bot_user_id = actor_bot_user_id
+
+
+def test_actor_label_of_a_bot_the_lookup_misses_reads_as_a_deleted_bot_user() -> None:
+    """A lookup miss degrades the one label rather than failing the page (#334)."""
+    assert actor_label_of(_Actor(None, uuid.uuid4()), {}) == "a deleted bot user"
+
+
+def test_actor_label_of_a_found_bot_is_its_name() -> None:
+    bot = BotUserRef(id=uuid.uuid4(), name="Agent", deleted=True)
+    assert actor_label_of(_Actor(None, bot.id), {bot.id: bot}) == "Agent (deleted)"
+
+
+def test_actor_label_of_the_owner_is_owner() -> None:
+    assert actor_label_of(_Actor(uuid.uuid4(), None), {}) == "owner"
