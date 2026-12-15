@@ -31,3 +31,7 @@ backend/data/
 
 # JetBrains IDE project settings.
 /.idea/
+
+# Software factory runtime state: job folders and job worktrees.
+/factory/jobs/
+/.worktrees/

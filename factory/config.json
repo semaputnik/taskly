@@ -1,0 +1,51 @@
+{
+  "iteration_branch": "iteration-2026-12-15",
+  "remote": "origin",
+  "github_repo": "semaputnik/taskly",
+  "concurrency": 1,
+  "max_rounds": 3,
+  "migration_auto_merge": {
+    "enabled": false,
+    "approved": "not approved; only the operator sets enabled to true, with a date and a reason here",
+    "conditions": [
+      "The migration only adds tables or columns; indexes on a table the same migration creates count as part of adding it, while an index on an existing table does not.",
+      "It has a working downgrade that also drops every native enum type the upgrade created (the gate runs upgrade head, downgrade base, upgrade head).",
+      "The data reviewer said VERDICT: PASS.",
+      "It changes no existing rows and adds no NOT NULL column without a server default to an existing table."
+    ],
+    "otherwise": "The approver escalates the job to a human, as for any migration when enabled is false."
+  },
+  "routing": {
+    "low": {
+      "code": "haiku"
+    },
+    "medium": {
+      "code": "sonnet"
+    },
+    "high": {
+      "code": "opus"
+    }
+  },
+  "surface_reviewers": {
+    "ui": {
+      "ui": "sonnet",
+      "ux": "sonnet"
+    },
+    "security": {
+      "security": "opus"
+    },
+    "data": {
+      "data": "sonnet"
+    }
+  },
+  "protected_paths": [
+    "factory/checks.sh",
+    "factory/config.json",
+    "factory/bin/*",
+    ".claude/agents/factory-*",
+    ".claude/skills/factory/*",
+    ".github/*",
+    ".pre-commit-config.yaml",
+    "compose*.yml"
+  ]
+}
