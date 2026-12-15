@@ -6,6 +6,7 @@
 #
 #   bash factory/checks.sh            every stage, in order
 #   bash factory/checks.sh <stage>    one stage: backend, frontend or e2e
+#   bash factory/checks.sh e2e <file> one Playwright spec (any playwright test args)
 #
 # Each stage fits in one ten-minute call, so a builder that cannot wait in the
 # background runs them one by one; `job gate` runs them all.
@@ -21,6 +22,7 @@ set -euo pipefail
 export UV_FROZEN=1
 POSTGRES_IMAGE=postgres:18
 STAGE="${1:-all}"
+PLAYWRIGHT_ARGS=("${@:2}")
 
 case "$STAGE" in
   all | backend | frontend | e2e) ;;
@@ -129,6 +131,9 @@ stage_frontend() {
   echo "== frontend: lint, unit tests, build"
   (
     cd frontend
+    # Leftovers of an earlier e2e run (gitignored, not source) that biome
+    # would otherwise check as JSON.
+    rm -rf playwright/.auth test-results/.last-run.json
     bunx biome check --no-errors-on-unmatched --files-ignore-unknown=true ./
     bun run test:unit
     bun run build
@@ -195,7 +200,7 @@ stage_e2e() {
     # One worker: parallel browsers next to the Docker VM overheat the laptop.
     # Traces of failures stay in frontend/test-results/ (gitignored).
     PLAYWRIGHT_BASE_URL="http://localhost:${port}" VITE_API_URL="http://localhost:${port}" CI=1 \
-      bunx playwright test --workers=1 --reporter=line --fail-on-flaky-tests --trace=retain-on-failure
+      bunx playwright test --workers=1 --reporter=line --fail-on-flaky-tests --trace=retain-on-failure ${PLAYWRIGHT_ARGS[@]+"${PLAYWRIGHT_ARGS[@]}"}
   )
 }
 

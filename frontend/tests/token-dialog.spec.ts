@@ -14,8 +14,12 @@ test.use({ storageState: { cookies: [], origins: [] } })
  */
 async function settled(dialog: Locator) {
   await expect(dialog).toBeVisible()
+  // A cancelled animation rejects `finished`; it is no longer running either,
+  // which is all this waits for (Chromium on macOS cancels the zoom-in).
   await dialog.evaluate((el) =>
-    Promise.all(el.getAnimations().map((animation) => animation.finished)),
+    Promise.all(
+      el.getAnimations().map((animation) => animation.finished.catch(() => {})),
+    ),
   )
 }
 
