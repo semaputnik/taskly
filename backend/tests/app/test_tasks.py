@@ -22,11 +22,11 @@ from app.api.deps import Caller
 from app.core.db import engine
 from app.models import (
     ActivityEntry,
-    Recurrence,
-    RecurrenceFrequency,
     BotPermissions,
     BotScope,
     BotUserCreate,
+    Recurrence,
+    RecurrenceFrequency,
     TaskCreate,
     TaskStatus,
     TaskUpdate,
