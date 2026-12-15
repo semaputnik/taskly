@@ -347,9 +347,10 @@ def _expand(entry: ActivityEntry) -> list[_Completion]:
     #248).
     """
     actor = _Actor(actor_id=entry.actor_id, actor_bot_user_id=entry.actor_bot_user_id)
-    # Never fails on a stored row: `_completion_entries` always narrows by a
-    # period, and a NULL `created_at` matches no period bound.
-    assert entry.created_at is not None
+    # A completion with no recorded time belongs to no period: skipped,
+    # never a failed page (#334).
+    if entry.created_at is None:
+        return []
     if entry.action == ActivityAction.TASK_COMPLETED:
         return [
             _Completion(
