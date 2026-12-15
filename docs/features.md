@@ -58,7 +58,12 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
 - **FR-01.2** A task has the following fields:
   - title
   - description
-  - due date (date only, no time of day)
+  - due date (date only, no time of day): the hard deadline
+  - scheduled date (date only, optional): the day the task is planned to be
+    worked on. It is independent of the due date — setting, moving or
+    clearing one never changes the other — and is accepted on any task, root
+    or subtask, recurring or not, in any status, with no check against the
+    due date or the parent (ADR-0017)
   - priority
   - assignee
   - reporter (see FR-01.29)
@@ -177,14 +182,19 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   never creates an occurrence.
 - **FR-01.15** The next occurrence's due date is the done occurrence's due
   date plus the recurrence interval — a fixed schedule, independent of when
-  the occurrence was actually done.
+  the occurrence was actually done. The next occurrence and each of its
+  subtasks start with no scheduled date, whatever the done ones had: a plan
+  is never carried from one occurrence to the next, and the scheduled date
+  never moves the series (ADR-0017).
 - **FR-01.16** Only one open occurrence of a recurring task exists at a time.
   The next occurrence is not created until the current one is Done, even if
   its due date has already passed. Only the latest occurrence can be moved out
   of Done, and the recurrence rule can change only while the task is open.
 - **FR-01.17** A user can change the due date of the open occurrence of a
   recurring task, like on any task. Taskly asks whether the change applies
-  only to this occurrence or to this and all following occurrences.
+  only to this occurrence or to this and all following occurrences. The
+  question is about the due date only: changing an occurrence's scheduled
+  date is a plain edit of that task.
 - **FR-01.18** "Only this occurrence": changes this task's due date. The next
   occurrence's due date is still computed from the original, un-edited
   schedule (FR-01.15) — the edit does not shift the series.

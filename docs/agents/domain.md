@@ -35,13 +35,14 @@ If any of these files don't exist, **proceed silently**. Don't flag their absenc
 │       ├── 0013-one-act-one-transaction.md
 │       ├── 0014-new-tasks-start-in-to-do.md
 │       ├── 0015-every-task-has-an-assignee.md
-│       └── 0016-the-factory-lands-on-the-iteration-branch.md
+│       ├── 0016-the-factory-lands-on-the-iteration-branch.md
+│       └── 0017-a-plan-is-not-a-deadline.md
 ├── backend/
 ├── frontend/
 └── packages/
 ```
 
-Next ADR number: **0017**.
+Next ADR number: **0018**.
 
 ## Use the glossary's vocabulary
 
