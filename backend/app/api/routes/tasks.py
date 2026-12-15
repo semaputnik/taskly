@@ -378,15 +378,11 @@ def update_task(
         [public] = task_publics(session, [result.task])
         return public
 
-    # The recurrence `update` already read is still the task's unless this
-    # request set a new one, which is read back as stored.
     [public] = task_publics(
         session,
         [result.task],
         projects={result.task.id: result.project.id},
-        recurrences={}
-        if "recurrence" in task_in.model_fields_set
-        else {result.task.id: result.recurrence},
+        recurrences={result.task.id: result.recurrence},
     )
     return public
 
