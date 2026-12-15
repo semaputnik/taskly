@@ -69,6 +69,8 @@ rather than re-deriving its own version of any of these rules:
   of the two front doors' own wiring, not a layer below either (`tests/
   migrations/test_layering.py`). Every tool body's own `except` now reads
   `Refusal` alone; only `open_caller`'s still reads `HTTPException` too.
+  `name_tasks` is the one sentence a refusal uses to list the several tasks
+  standing in its way (`complete_task`, `delete_task`; #332).
 """
 
 import re
