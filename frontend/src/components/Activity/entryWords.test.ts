@@ -464,6 +464,25 @@ describe("entryWords", () => {
     },
   )
 
+  test.each([
+    [true, "Changed 2 tasks: completed"],
+    [false, "Changed 2 tasks: reopened"],
+  ])(
+    // A batch from before statuses recorded `completed` and no `status`
+    // (#339). The two Python sites read it the same way — `completed: true`
+    // is a completion, `false` a reopening — and
+    // `backend/tests/app/test_batch_completion_rule.py` holds them to these
+    // same verdicts over rows inserted straight into the table.
+    "tasks_bulk_changed, pre-statuses completed=%s",
+    (completed, verb) => {
+      const result = entryWords(
+        entry("tasks_bulk_changed", { task_count: 2, changes: { completed } }),
+        "names-its-subject",
+      )
+      expect(result?.verb).toBe(verb)
+    },
+  )
+
   test("a row the backend could not decode says so plainly, in both voices", () => {
     // `app.activity_details.to_public`'s own fallback for a row whose shape
     // has drifted further than this module tolerates — never produced by
