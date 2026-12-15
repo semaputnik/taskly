@@ -25,6 +25,7 @@ from app import crud
 from app.api.deps import Caller
 from app.mcp.conventions import (
     actor_label,
+    name_tasks,
     narrow_hint,
     resolve_actor,
     resolve_project_id,
@@ -37,6 +38,7 @@ from app.models import (
     BotUserCreate,
     BotUserRef,
     ProjectCreate,
+    Task,
     TaskCreate,
     UserCreate,
 )
@@ -435,6 +437,49 @@ def test_narrow_hint_order_is_the_callers_own() -> None:
     """Each caller passes its own priority order — the same two filters, reordered, hint differently."""
     assert narrow_hint(("a", False), ("b", False)) == "a"
     assert narrow_hint(("b", False), ("a", False)) == "b"
+
+
+# name_tasks
+
+
+def test_name_tasks_lists_one_task_by_short_id_and_title_in_the_singular() -> None:
+    one = Task(
+        id=uuid.UUID("0123456789abcdef0123456789abcdef"),
+        title="Child",
+        owner_id=uuid.uuid4(),
+    )
+    assert name_tasks("“Root” has", "open subtask", [one], "Say what to do.") == (
+        "“Root” has 1 open subtask: 01234567 “Child”. Say what to do."
+    )
+
+
+def test_name_tasks_joins_several_with_a_semicolon_a_title_cannot_split() -> None:
+    """
+    A title can itself contain a comma, so the list joins with `"; "` — the
+    separator #301's follow-up settled for `resolve_task_id`'s ambiguous-prefix
+    candidates, for the same reason — and the noun takes its plural.
+    """
+    first = Task(
+        id=uuid.UUID("aaaaaaaa000000000000000000000000"),
+        title="Milk, eggs",
+        owner_id=uuid.uuid4(),
+    )
+    second = Task(
+        id=uuid.UUID("bbbbbbbb000000000000000000000000"),
+        title="Bread",
+        owner_id=uuid.uuid4(),
+    )
+    assert name_tasks(
+        "“Shop” has",
+        "subtask",
+        [first, second],
+        "Send `delete_subtasks: true` to confirm.",
+        aside=", which would be deleted with it",
+    ) == (
+        "“Shop” has 2 subtasks, which would be deleted with it: "
+        "aaaaaaaa “Milk, eggs”; bbbbbbbb “Bread”. "
+        "Send `delete_subtasks: true` to confirm."
+    )
 
 
 # actor_label

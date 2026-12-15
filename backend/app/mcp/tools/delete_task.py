@@ -24,7 +24,14 @@ from app import tasks
 from app.api import access
 from app.api.access import TaskAction
 from app.api.deps import Caller
-from app.mcp.conventions import open_caller, refusal, refuse, resolve_task_id, short_id
+from app.mcp.conventions import (
+    name_tasks,
+    open_caller,
+    refusal,
+    refuse,
+    resolve_task_id,
+    short_id,
+)
 from app.mcp.server import mcp_server
 from app.refusals import Refusal, RefusalCode, TaskHasSubtasks
 
@@ -86,14 +93,15 @@ def delete_task_body(
         if exc.code is not RefusalCode.TASK_HAS_SUBTASKS:
             raise refusal(exc) from exc
         assert isinstance(exc.payload, TaskHasSubtasks)
-        descendants = exc.payload.subtasks
-        listed = "; ".join(f"{short_id(t.id)} “{t.title}”" for t in descendants)
-        count = len(descendants)
         refuse(
             exc.code,
-            f"“{task.title}” has {count} subtask{'' if count == 1 else 's'}, "
-            f"which would be deleted with it: {listed}. Send "
-            "`delete_subtasks: true` to confirm.",
+            name_tasks(
+                f"“{task.title}” has",
+                "subtask",
+                exc.payload.subtasks,
+                "Send `delete_subtasks: true` to confirm.",
+                aside=", which would be deleted with it",
+            ),
         )
 
     # `task` was loaded before the delete and the delete never renames a

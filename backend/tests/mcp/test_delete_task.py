@@ -98,6 +98,32 @@ def test_deleting_a_parent_with_subtasks_is_refused_naming_them(
     assert _get(client, owner, child["id"]).status_code == 200
 
 
+def test_the_refusal_lists_several_subtasks_a_comma_cannot_split(
+    client: TestClient, db: Session
+) -> None:
+    """
+    Two subtasks, one titled with a comma: they are joined with `"; "`, so
+    the comma stays inside its title, and the noun is plural (#332).
+    """
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    root = create_task_record(client, owner, "Shop", project_id=project_id)
+    first = create_task_record(client, owner, "Milk, eggs", parent_id=root["id"])
+    second = create_task_record(client, owner, "Bread", parent_id=root["id"])
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=DELETE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    with pytest.raises(ToolError) as exc_info:
+        delete_task_body(db, caller, task_id=root["id"])
+    assert str(exc_info.value) == (
+        "task_has_subtasks: “Shop” has 2 subtasks, which would be deleted "
+        f"with it: {first['id'][:8]} “Milk, eggs”; {second['id'][:8]} "
+        "“Bread”. Send `delete_subtasks: true` to confirm."
+    )
+
+
 def test_the_refusal_names_a_done_subtask_too(client: TestClient, db: Session) -> None:
     """
     A delete cascades over the whole subtree, done subtasks included, unlike

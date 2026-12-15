@@ -272,6 +272,51 @@ def short_id(task_id: uuid.UUID) -> str:
     return task_id.hex[:8]
 
 
+# Two labels that carry a title are joined with this: a title can itself
+# contain a comma, so a comma would split one title into what reads as two
+# items (#301's follow-up). Shared by `resolve_task_id`'s ambiguous-prefix
+# candidates and `name_tasks`, the two lists of titled tasks a refusal prints.
+TITLE_SEPARATOR = "; "
+
+
+class NamedTask(Protocol):
+    """
+    A task as `name_tasks` lists it: an id and a title — a `Task` row, or the
+    `OpenSubtask`/`Subtask` an `app.refusals` payload carries. Read-only
+    properties for the same reason as `HasActor` below: frozen dataclasses
+    are never written back through here.
+    """
+
+    @property
+    def id(self) -> uuid.UUID: ...
+    @property
+    def title(self) -> str: ...
+
+
+def name_tasks(
+    lead: str,
+    noun: str,
+    tasks: Sequence[NamedTask],
+    instruction: str,
+    *,
+    aside: str = "",
+) -> str:
+    """
+    The one sentence a refusal uses to name the several tasks standing in its
+    way (#332): "<lead> <count> <noun>[s]<aside>: <short id> “<title>”; ….
+    <instruction>". `complete_task` names the open subtasks a close would
+    leave behind, `delete_task` the subtree a delete would take down; the
+    count, the plural, the label of each task and the separator between them
+    are decided here once rather than in each tool. `noun` is singular; an
+    `s` is added for any count but one. `aside` sits between the count and
+    the list, for a clause that says what would happen to them.
+    """
+    count = len(tasks)
+    listed = TITLE_SEPARATOR.join(f"{short_id(t.id)} “{t.title}”" for t in tasks)
+    plural = "" if count == 1 else "s"
+    return f"{lead} {count} {noun}{plural}{aside}: {listed}. {instruction}"
+
+
 def resolve_task_id(session: Session, caller: Caller, raw: str) -> uuid.UUID:
     """
     A task id, the way every tool that names one reads it: a full id, or the
@@ -317,7 +362,7 @@ def resolve_task_id(session: Session, caller: Caller, raw: str) -> uuid.UUID:
             candidates=candidates,
             noun="tasks",
             ambiguous_code="ambiguous_id",
-            separator="; ",
+            separator=TITLE_SEPARATOR,
         ),
         not_found=lambda: refuse("not_found", f"No task's id starts with “{raw}”."),
     )

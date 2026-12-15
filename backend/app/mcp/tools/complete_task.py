@@ -27,7 +27,14 @@ from app import tasks
 from app.api import access
 from app.api.access import TaskAction
 from app.api.deps import Caller
-from app.mcp.conventions import open_caller, refusal, refuse, resolve_task_id, short_id
+from app.mcp.conventions import (
+    name_tasks,
+    open_caller,
+    refusal,
+    refuse,
+    resolve_task_id,
+    short_id,
+)
 from app.mcp.server import mcp_server
 from app.models import CommentBody, SubtaskCompletion, TaskStatus, TaskUpdate
 from app.read_models import task_publics
@@ -115,14 +122,15 @@ def complete_task_body(
         if exc.code is not RefusalCode.TASK_HAS_UNCOMPLETED_SUBTASKS:
             raise refusal(exc) from exc
         assert isinstance(exc.payload, TaskHasUncompletedSubtasks)
-        open_subtasks = exc.payload.subtasks
-        listed = "; ".join(f"{short_id(t.id)} “{t.title}”" for t in open_subtasks)
-        count = len(open_subtasks)
         refuse(
             exc.code,
-            f"“{task.title}” has {count} open subtask{'' if count == 1 else 's'}: "
-            f'{listed}. Send `subtasks: "complete"` to close them too, or '
-            f'`subtasks: "leave_uncompleted"` to leave each where it is.',
+            name_tasks(
+                f"“{task.title}” has",
+                "open subtask",
+                exc.payload.subtasks,
+                'Send `subtasks: "complete"` to close them too, or '
+                '`subtasks: "leave_uncompleted"` to leave each where it is.',
+            ),
         )
 
     [public] = task_publics(

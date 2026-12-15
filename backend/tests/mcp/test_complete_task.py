@@ -120,6 +120,33 @@ def test_closing_a_parent_with_open_subtasks_is_refused_naming_them(
     assert _get(client, owner, root["id"])["status"] == "todo"
 
 
+def test_the_refusal_lists_several_open_subtasks_a_comma_cannot_split(
+    client: TestClient, db: Session
+) -> None:
+    """
+    Two open subtasks, one titled with a comma: they are joined with `"; "`,
+    so the comma stays inside its title, and the noun is plural (#332).
+    """
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    root = create_task_record(client, owner, "Shop", project_id=project_id)
+    first = create_task_record(client, owner, "Milk, eggs", parent_id=root["id"])
+    second = create_task_record(client, owner, "Bread", parent_id=root["id"])
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    with pytest.raises(ToolError) as exc_info:
+        complete_task_body(db, caller, task_id=root["id"])
+    assert str(exc_info.value) == (
+        "task_has_uncompleted_subtasks: “Shop” has 2 open subtasks: "
+        f"{first['id'][:8]} “Milk, eggs”; {second['id'][:8]} “Bread”. "
+        'Send `subtasks: "complete"` to close them too, or '
+        '`subtasks: "leave_uncompleted"` to leave each where it is.'
+    )
+
+
 def test_answering_complete_closes_the_subtasks_too(
     client: TestClient, db: Session
 ) -> None:
