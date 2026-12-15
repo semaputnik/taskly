@@ -137,6 +137,19 @@ describe("a single task", () => {
     expect(sent).toHaveLength(3)
   })
 
+  test("scheduling an open occurrence asks for no scope", async () => {
+    answer = { status: 200, data: recurring }
+
+    for (const scheduled_date of ["2026-09-18", null]) {
+      const outcome = await updateTask(report, recurring, { scheduled_date })
+      expect(outcome.saved).toBe(true)
+    }
+    expect(sent.map((request) => request.data)).toEqual([
+      { scheduled_date: "2026-09-18" },
+      { scheduled_date: null },
+    ])
+  })
+
   test("an open-subtasks refusal is its own reason", async () => {
     answer = {
       status: 409,

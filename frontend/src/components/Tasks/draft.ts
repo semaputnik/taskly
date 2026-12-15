@@ -34,7 +34,10 @@ export function toAssigneeId(
 export interface TaskFields {
   /** Undefined is the default project: the Inbox, unless a list says else. */
   project_id?: string
+  /** The hard deadline. */
   due_date: string | null
+  /** The day the work is planned for; never moves the due date. */
+  scheduled_date: string | null
   priority: TaskPriority | null
   assignee: string
   tags: string[]
@@ -58,6 +61,7 @@ export function emptyDraft(target: DraftTarget): TaskDraft {
     description: "",
     project_id: target.projectId,
     due_date: null,
+    scheduled_date: null,
     priority: null,
     assignee: ASSIGNED_TO_ME,
     tags: [],
@@ -80,6 +84,7 @@ export function draftToCreate(
     title: draft.title.trim(),
     description: description || null,
     due_date: draft.due_date,
+    scheduled_date: draft.scheduled_date,
     priority: draft.priority,
     // Left out until the user is known: the API puts the task on them.
     ...(assigneeId === undefined ? {} : { assignee_id: assigneeId }),
@@ -112,6 +117,7 @@ export function isTouched(draft: TaskDraft, defaults: TaskDraft): boolean {
   return (
     draft.project_id !== defaults.project_id ||
     draft.due_date !== defaults.due_date ||
+    draft.scheduled_date !== defaults.scheduled_date ||
     draft.priority !== defaults.priority ||
     draft.assignee !== defaults.assignee ||
     !sameList(draft.tags, defaults.tags) ||
@@ -212,6 +218,10 @@ export function readKeptDraft(
   const description = kept.description ?? base.description
   const assignee = kept.assignee ?? base.assignee
   const due = kept.due_date === undefined ? base.due_date : kept.due_date
+  const scheduled =
+    kept.scheduled_date === undefined
+      ? base.scheduled_date
+      : kept.scheduled_date
   const priority = kept.priority === undefined ? base.priority : kept.priority
   const tags = kept.tags ?? base.tags
   const recurrence =
@@ -223,6 +233,7 @@ export function readKeptDraft(
     !isText(description) ||
     !isText(assignee) ||
     !isTextOrNull(due) ||
+    !isTextOrNull(scheduled) ||
     !isTextOrNull(priority) ||
     !Array.isArray(tags) ||
     !tags.every(isText) ||
@@ -241,6 +252,7 @@ export function readKeptDraft(
     description,
     assignee: assignee === LEGACY_UNASSIGNED ? ASSIGNED_TO_ME : assignee,
     due_date: due,
+    scheduled_date: scheduled,
     priority: priority as TaskPriority | null,
     tags,
     recurrence: recurrence as Recurrence | null,

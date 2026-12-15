@@ -72,6 +72,7 @@ test("One bar says where the task sits and who opened it, then the title and the
     ["combobox", "Status"],
     ["combobox", "Project"],
     ["button", "Due date: not set"],
+    ["button", "Scheduled date: not set"],
     ["combobox", "Priority"],
     ["combobox", "Assignee"],
     ["combobox", "Repeat"],
@@ -126,7 +127,7 @@ test("A value always shows its chevron, in Ink 3, darkening when it is reached f
   // reached and shows a ring where it has focus.
   await panel.getByRole("combobox", { name: "Status" }).focus()
   const reached: string[] = []
-  for (let step = 0; step < 9; step++) {
+  for (let step = 0; step < 10; step++) {
     await page.keyboard.press("Tab")
     const focused = await page.evaluate(() => {
       const node = document.activeElement
@@ -146,6 +147,7 @@ test("A value always shows its chevron, in Ink 3, darkening when it is reached f
     expect.arrayContaining([
       "Inbox",
       "Due date: not set",
+      "Scheduled date: not set",
       "No priority",
       "Assignee",
       "Remove tag copy",
@@ -323,6 +325,50 @@ test("Dates in the column are said in words", async ({ page }) => {
   await expect(due).toContainText("2019")
   await expect(due).toContainText(/Sep/)
   await expect(due).not.toContainText(/\d{1,2}[./]\d{1,2}[./]\d{2,4}/)
+})
+
+test("The task's own view plans a day and clears it, leaving the due date alone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { api, task, panel } = await openTask(page, { due_date: "2031-10-09" })
+  const scheduled = panel.getByRole("button", { name: /^Scheduled date:/ })
+  await expect(scheduled).toHaveAccessibleName("Scheduled date: not set")
+
+  const patches: unknown[] = []
+  page.on("request", (request) => {
+    if (request.method() === "PATCH" && request.url().includes(task.id)) {
+      patches.push(request.postDataJSON())
+    }
+  })
+  const set = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PATCH" &&
+      response.url().includes(task.id),
+  )
+  await scheduled.locator("xpath=following-sibling::input").fill("2031-10-02")
+  await set
+  await expect(scheduled).toContainText(/\b2\b/)
+
+  const cleared = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PATCH" &&
+      response.url().includes(task.id),
+  )
+  await panel.getByRole("button", { name: "Clear the scheduled date" }).click()
+  await cleared
+  await expect(scheduled).toHaveAccessibleName("Scheduled date: not set")
+
+  // Each save names the plan alone, and the deadline never moved.
+  expect(patches).toEqual([
+    { scheduled_date: "2031-10-02" },
+    { scheduled_date: null },
+  ])
+  const saved = await (await api.get(`/tasks/${task.id}`)).json()
+  expect(saved).toMatchObject({ due_date: "2031-10-09", scheduled_date: null })
+  await expect(panel.getByRole("button", { name: /^Due date:/ })).toContainText(
+    /\b9\b/,
+  )
 })
 
 test("The Created row is on the type scale of the rows above it", async ({

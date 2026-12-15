@@ -6,6 +6,7 @@ import {
   draftKey,
   draftToCreate,
   emptyDraft,
+  isTouched,
   keepDraft,
   readKeptDraft,
   type TaskDraft,
@@ -41,6 +42,7 @@ const written: TaskDraft = {
   description: "Ask about the vaccine",
   project_id: "p1",
   due_date: "2026-10-09",
+  scheduled_date: "2026-10-07",
   priority: "P1",
   assignee: "me",
   tags: ["home", "pets"],
@@ -93,6 +95,7 @@ describe("a kept task draft", () => {
       "[]",
       JSON.stringify({ title: 3 }),
       JSON.stringify({ ...written, tags: "home" }),
+      JSON.stringify({ ...written, scheduled_date: 7 }),
       JSON.stringify({ ...written, recurrence: "weekly" }),
     ]) {
       storage.items.set(key, junk)
@@ -155,5 +158,46 @@ describe("a new task's assignee", () => {
     expect(draftToCreate(draft, top, undefined)).not.toHaveProperty(
       "assignee_id",
     )
+  })
+})
+
+describe("a draft's scheduled date", () => {
+  test("starts unset, apart from the due date", () => {
+    expect(emptyDraft(top).scheduled_date).toBeNull()
+    expect(emptyDraft({ parentId: "t1" }).scheduled_date).toBeNull()
+  })
+
+  test("is sent with the task and its subtask, beside the due date", () => {
+    const draft = {
+      ...emptyDraft(top),
+      title: "Book the vet",
+      due_date: "2026-10-09",
+      scheduled_date: "2026-10-07",
+    }
+    for (const target of [top, { parentId: "t1" }]) {
+      const body = draftToCreate(draft, target, "u1")
+      expect(body.scheduled_date).toBe("2026-10-07")
+      expect(body.due_date).toBe("2026-10-09")
+    }
+  })
+
+  test("set on its own makes the draft worth keeping", () => {
+    const defaults = emptyDraft(top)
+    expect(isTouched({ ...defaults }, defaults)).toBe(false)
+    expect(
+      isTouched({ ...defaults, scheduled_date: "2026-10-07" }, defaults),
+    ).toBe(true)
+  })
+
+  test("is unset in a draft kept before there was one", () => {
+    const storage = memory()
+    keepDraft(top, written, storage)
+    const [key] = [...storage.items.keys()]
+    const { scheduled_date: _, ...older } = written
+    storage.items.set(key, JSON.stringify(older))
+    expect(readKeptDraft(top, storage)).toEqual({
+      ...written,
+      scheduled_date: null,
+    })
   })
 })

@@ -62,7 +62,7 @@ const dueClass = cn(
 
 /**
  * The property rows a task has from the moment it is written down: project,
- * due date, priority, assignee, tags and repeat.
+ * due date, scheduled date, priority, assignee, tags and repeat.
  *
  * They render against a source rather than a record: the current values, and
  * a way to change some of them, so the task's panel and the draft in capture
@@ -136,6 +136,18 @@ export function TaskPropertyRows({
           label="Due date"
           value={fields.due_date}
           onChange={(due_date) => onChange({ due_date })}
+          className={dueClass}
+        />
+      </PropertyRow>
+
+      {/* The day the work is planned for, beside the deadline and set the
+          same way; neither moves the other (ADR-0017). */}
+      <PropertyRow label="Scheduled" htmlFor={`${ids}-scheduled`}>
+        <DayField
+          id={`${ids}-scheduled`}
+          label="Scheduled date"
+          value={fields.scheduled_date}
+          onChange={(scheduled_date) => onChange({ scheduled_date })}
           className={dueClass}
         />
       </PropertyRow>
@@ -295,6 +307,7 @@ export function TaskProperties({ task }: { task: TaskPublic }) {
   const fields: TaskFields = {
     project_id: task.project_id,
     due_date: task.due_date ?? null,
+    scheduled_date: task.scheduled_date ?? null,
     priority: task.priority ?? null,
     assignee: assigneeFormValue(task),
     tags: task.tags ?? [],
