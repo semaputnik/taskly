@@ -569,8 +569,8 @@ def update(
             tag_names=tag_names,
             commit=False,
         )
-        # The read the scope check already made is still the task's own
-        # unless this request set one; that one is read back as stored.
+        # Reuse the scope check's read unless this request set a new
+        # recurrence; then read the stored one back.
         recurrence = (
             crud.get_recurrences(session=session, tasks=[task])[task.id]
             if "recurrence" in task_in.model_fields_set
