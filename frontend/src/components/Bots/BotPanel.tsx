@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { type BotScope, BotsService, type BotUserPublic } from "@/client"
 import { useRecordPanel } from "@/components/Records/panels"
@@ -97,14 +97,25 @@ function BotRecord({ bot }: { bot: BotUserPublic }) {
   // save is in flight. Building each change from the server's copy would let
   // a second tick land before the first came back and quietly undo it.
   const [scope, setScope] = useState(bot.scope)
+  // Saves still on their way. The server's copy that comes back after an
+  // earlier save is behind any tick made since, so it only replaces the
+  // reader's copy once nothing is in flight: taking it sooner would undo
+  // that tick on screen, and the next change built from it would undo it on
+  // the server too.
+  const inFlight = useRef(0)
   // React Query keeps the identity of data that did not change, so this
   // follows the server without undoing an edit that has not landed yet.
-  useEffect(() => setScope(bot.scope), [bot.scope])
+  useEffect(() => {
+    if (inFlight.current === 0) setScope(bot.scope)
+  }, [bot.scope])
 
   const change = async (next: BotScope) => {
     const previous = scope
     setScope(next)
-    const saved = await save(next)
+    inFlight.current += 1
+    const saved = await save(next).finally(() => {
+      inFlight.current -= 1
+    })
     // A refused save leaves the box as the server holds it: the toast says
     // what went wrong, and a box that stayed ticked would say it was granted.
     if (!saved) setScope((current) => (current === next ? previous : current))
