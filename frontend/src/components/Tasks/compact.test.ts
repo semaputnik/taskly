@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
 import { formatDay, isoDay } from "@/lib/dates"
-import { describeDue, metaLine, subtaskProgress } from "./compact"
+import {
+  describeDue,
+  describeScheduled,
+  metaLine,
+  scheduledAfterDue,
+  subtaskProgress,
+} from "./compact"
 import { priorityTone } from "./priorityTone"
 
 // A Friday, so "this week" and "next week" are both a few days away.
@@ -123,6 +129,120 @@ describe("a due date on a done task", () => {
   })
 })
 
+describe("a scheduled date in a compact row", () => {
+  // Days before TODAY, as the `YYYY-MM-DD` day that far back.
+  const ago = (days: number) => isoDay(new Date(2026, 8, 18 - days))
+
+  test("names today and tomorrow in words, today in ink", () => {
+    expect(describeScheduled("2026-09-18", TODAY)).toEqual({
+      text: "Today",
+      tone: "today",
+    })
+    expect(describeScheduled("2026-09-19", TODAY)).toEqual({
+      text: "Tomorrow",
+      tone: "later",
+    })
+  })
+
+  test("names the weekday within the coming week, then the date", () => {
+    expect(describeScheduled("2026-09-23", TODAY)).toEqual({
+      text: new Date(2026, 8, 23).toLocaleDateString(undefined, {
+        weekday: "long",
+      }),
+      tone: "later",
+    })
+    expect(describeScheduled("2026-10-30", TODAY)).toEqual({
+      text: new Date(2026, 9, 30).toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+      }),
+      tone: "later",
+    })
+  })
+
+  // A plan that slipped is not a missed deadline (ADR-0017): it says how
+  // long ago it was, in a neutral tone, never the alert one.
+  test("says how long ago a passed plan was, in a neutral tone", () => {
+    expect(describeScheduled(ago(1), TODAY)).toEqual({
+      text: "scheduled yesterday",
+      tone: "past",
+    })
+    expect(describeScheduled(ago(2), TODAY)).toEqual({
+      text: "scheduled 2 days ago",
+      tone: "past",
+    })
+    expect(describeScheduled(ago(14), TODAY)).toEqual({
+      text: "scheduled 14 days ago",
+      tone: "past",
+    })
+  })
+
+  test("says the date in words past a fortnight, still neutral", () => {
+    expect(describeScheduled(ago(15), TODAY)).toEqual({
+      text: `scheduled ${new Date(2026, 8, 3).toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+      })}`,
+      tone: "past",
+    })
+    expect(describeScheduled("2025-02-03", TODAY)).toEqual({
+      text: `scheduled ${new Date(2025, 1, 3).toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })}`,
+      tone: "past",
+    })
+  })
+
+  test("never takes the alert tone, however far back", () => {
+    for (const days of [1, 2, 7, 14, 15, 400]) {
+      expect(describeScheduled(ago(days), TODAY).tone).not.toBe("late")
+    }
+  })
+
+  test("reads plainly on a done task", () => {
+    for (const day of [ago(3), TODAY, "2026-09-19"]) {
+      const { text, tone } = describeScheduled(day, TODAY, { done: true })
+      expect(text).not.toMatch(/Today|Tomorrow|scheduled/)
+      expect(tone).toBe("later")
+    }
+  })
+})
+
+describe("a plan after the deadline", () => {
+  test("is a task scheduled after its due date", () => {
+    expect(
+      scheduledAfterDue({
+        scheduled_date: "2026-09-21",
+        due_date: "2026-09-20",
+      }),
+    ).toBe(true)
+  })
+
+  test("is not one scheduled on or before it, or missing either date", () => {
+    for (const [scheduled_date, due_date] of [
+      ["2026-09-20", "2026-09-20"],
+      ["2026-09-19", "2026-09-20"],
+      [null, "2026-09-20"],
+      ["2026-09-21", null],
+      [null, null],
+    ]) {
+      expect(scheduledAfterDue({ scheduled_date, due_date })).toBe(false)
+    }
+  })
+
+  test("is not said of a done task", () => {
+    expect(
+      scheduledAfterDue({
+        scheduled_date: "2026-09-21",
+        due_date: "2026-09-20",
+        status: "done",
+      }),
+    ).toBe(false)
+  })
+})
+
 describe("subtask progress", () => {
   test("is done over total, and absent for a task with no subtasks", () => {
     expect(subtaskProgress({ subtask_count: 3, subtasks_done: 1 })).toBe("1/3")
@@ -147,6 +267,7 @@ describe("the meta line", () => {
     subtask_count: 0,
     subtasks_done: 0,
     due_date: null,
+    scheduled_date: null,
     recurrence: null,
     tags: [],
     status: "todo" as const,
@@ -188,6 +309,70 @@ describe("the meta line", () => {
       { today: TODAY },
     )
     expect(today.facts).toEqual([{ kind: "due", text: "Today", tone: "today" }])
+  })
+
+  test("says the scheduled date, then the due date, as two facts", () => {
+    const line = metaLine(
+      { ...bare, scheduled_date: "2026-09-16", due_date: "2026-09-25" },
+      { today: TODAY },
+    )
+    expect(line.facts).toEqual([
+      { kind: "scheduled", text: "scheduled 2 days ago", tone: "past" },
+      {
+        kind: "due",
+        text: new Date(2026, 8, 25).toLocaleDateString(undefined, {
+          day: "numeric",
+          month: "short",
+        }),
+        tone: "later",
+      },
+    ])
+  })
+
+  test("shows a scheduled date alone when there is no due date", () => {
+    const line = metaLine(
+      { ...bare, scheduled_date: "2026-09-18" },
+      { today: TODAY },
+    )
+    expect(line.facts).toEqual([
+      { kind: "scheduled", text: "Today", tone: "today" },
+    ])
+  })
+
+  test("keeps the alert tone for a passed due date only", () => {
+    const line = metaLine(
+      { ...bare, scheduled_date: "2026-09-16", due_date: "2026-09-16" },
+      { today: TODAY },
+    )
+    expect(line.facts).toEqual([
+      { kind: "scheduled", text: "scheduled 2 days ago", tone: "past" },
+      { kind: "due", text: "2 days late", tone: "late" },
+    ])
+  })
+
+  test("warns after the due date when the task is scheduled past it", () => {
+    const line = metaLine(
+      { ...bare, scheduled_date: "2026-09-21", due_date: "2026-09-20" },
+      { today: TODAY },
+    )
+    expect(kinds(line)).toEqual(["scheduled", "due", "afterDue"])
+    expect(line.facts[2]).toEqual({
+      kind: "afterDue",
+      text: "Scheduled after due",
+    })
+  })
+
+  test("does not warn on a done task scheduled past its due date", () => {
+    const line = metaLine(
+      {
+        ...bare,
+        status: "done",
+        scheduled_date: "2026-09-21",
+        due_date: "2026-09-20",
+      },
+      { today: TODAY },
+    )
+    expect(kinds(line)).toEqual(["scheduled", "due"])
   })
 
   test("reads a done task's due day plainly", () => {
