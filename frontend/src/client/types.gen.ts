@@ -1895,11 +1895,11 @@ export type TaskSnapshot = {
  * How a task list can be ordered, and which way round each one naturally
  * runs when the request names no direction (FR-06.4).
  *
- * Due date means soonest first and priority means P1 first, because that is
- * the work to reach for. Creation means newest first, because the reason to
+ * Due date and scheduled date mean soonest first and priority means P1
+ * first, because that is the work to reach for. Creation means newest first, because the reason to
  * order by it is to see what has just arrived.
  */
-export type TaskSort = 'due_date' | 'priority' | 'created_at';
+export type TaskSort = 'due_date' | 'scheduled_date' | 'priority' | 'created_at';
 
 /**
  * TaskStatus
@@ -3032,6 +3032,18 @@ export type tasksReadTasksData = {
          * Overdue
          */
         overdue?: boolean;
+        /**
+         * Scheduled From
+         */
+        scheduled_from?: string | null;
+        /**
+         * Scheduled To
+         */
+        scheduled_to?: string | null;
+        /**
+         * Unscheduled
+         */
+        unscheduled?: boolean;
         /**
          * Archived
          */
