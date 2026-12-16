@@ -204,6 +204,46 @@ def test_a_batch_completion_is_counted_as_completed_not_changed(
     assert search_activity_body(db, caller, kind=ActivityKind.CHANGED)["entries"] == []
 
 
+def test_scheduled_date_changes_read_like_any_other_field_change(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    )
+    caller = caller_for(db, headers)
+    first = create_task_record(client, owner, "First", project_id=project_id)
+    second = create_task_record(client, owner, "Second", project_id=project_id)
+    r = client.patch(
+        f"{API}/tasks/{first['id']}",
+        headers=owner,
+        json={"scheduled_date": "2026-12-01"},
+    )
+    assert r.status_code == 200, r.text
+    for scheduled_date in ("2026-12-02", None):
+        r = client.post(
+            f"{API}/tasks/bulk",
+            headers=owner,
+            json={
+                "task_ids": [first["id"], second["id"]],
+                "scheduled_date": scheduled_date,
+            },
+        )
+        assert r.status_code == 200, r.text
+
+    whats = _whats(
+        search_activity_body(
+            db, caller, kind=ActivityKind.CHANGED, order=ActivityOrder.OLDEST
+        )
+    )
+    assert whats == [
+        "Changed scheduled date",
+        "Changed 2 tasks: scheduled 2026-12-02",
+        "Changed 2 tasks: scheduled date cleared",
+    ]
+
+
 # task_id: a task's own history, its comments, and the batches that touched it
 
 

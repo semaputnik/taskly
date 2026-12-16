@@ -121,6 +121,7 @@ _FIELD_LABELS = {
     "title": "title",
     "description": "description",
     "due_date": "due date",
+    "scheduled_date": "scheduled date",
     "priority": "priority",
     "tags": "tags",
     "recurrence": "repeat",
@@ -542,6 +543,13 @@ def _describe_batch_changes(changes: dict[str, Any]) -> str:
     if "due_date" in changes:
         due_date = changes["due_date"]
         said.append(f"due {due_date}" if due_date else "due date cleared")
+    if "scheduled_date" in changes:
+        scheduled_date = changes["scheduled_date"]
+        said.append(
+            f"scheduled {scheduled_date}"
+            if scheduled_date
+            else "scheduled date cleared"
+        )
     project = changes.get("project")
     if project and project.get("name"):
         said.append(f"moved to {project['name']}")

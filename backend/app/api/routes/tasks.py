@@ -277,6 +277,8 @@ def _batch_summary(
         summary["priority"] = changes.priority
     if "due_date" in fields_set:
         summary["due_date"] = changes.due_date
+    if "scheduled_date" in fields_set:
+        summary["scheduled_date"] = changes.scheduled_date
     if destination is not None:
         summary["project"] = {"id": str(destination.id), "name": destination.name}
     if changes.add_tags:

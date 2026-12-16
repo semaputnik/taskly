@@ -228,6 +228,8 @@ class TaskSnapshot(_Base):
     title: str
     description: str | None = None
     due_date: date | None = None
+    # Absent from rows written before the scheduled date existed (#361).
+    scheduled_date: date | None = None
     priority: TaskPriority | None = None
     status: TaskStatus | None = None
     project: ProjectRef | None = None
@@ -259,10 +261,11 @@ class TaskCreatedDetails(_Base):
 
 class TaskChangedDetails(_Base):
     title: str
-    # Keyed by field name (`title`, `description`, `due_date`, `priority`,
-    # `tags`, `recurrence` — `app.activity._CHANGED_FIELDS`), each a
-    # `{from, to}` pair whose own value type varies by field, so it is kept
-    # as `Any` here rather than re-declared per field a second time.
+    # Keyed by field name (`title`, `description`, `due_date`,
+    # `scheduled_date`, `priority`, `tags`, `recurrence` —
+    # `app.activity._CHANGED_FIELDS`), each a `{from, to}` pair whose own
+    # value type varies by field, so it is kept as `Any` here rather than
+    # re-declared per field a second time.
     changes: dict[str, FieldChange]
 
 
