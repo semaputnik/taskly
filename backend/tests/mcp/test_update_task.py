@@ -861,3 +861,217 @@ def test_the_archive_refuses_an_update(client: TestClient, db: Session) -> None:
     with pytest.raises(ToolError) as exc_info:
         update_task_body(db, caller, task_id=task["id"], title="New")
     assert "project_archived" in str(exc_info.value)
+
+
+# --- Scheduled date: the owner's plan, never the deadline --------------------
+
+
+def test_scheduled_date_is_set_leaving_the_due_date_alone(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    task = create_task_record(
+        client, owner, "T", project_id=project_id, due_date="2026-03-02"
+    )
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    result = update_task_body(db, caller, task_id=task["id"], scheduled_date="today")
+
+    assert result["scheduled_date"] == TODAY
+    assert result["due_date"] == "2026-03-02"
+
+
+def test_moving_the_due_date_leaves_the_scheduled_date_alone(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    task = create_task_record(
+        client,
+        owner,
+        "T",
+        project_id=project_id,
+        due_date="2026-03-02",
+        scheduled_date="2026-03-01",
+    )
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    result = update_task_body(db, caller, task_id=task["id"], due_date="2026-03-09")
+
+    assert result["due_date"] == "2026-03-09"
+    assert result["scheduled_date"] == "2026-03-01"
+
+
+def test_a_recurring_occurrences_scheduled_date_moves_without_a_scope(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    task = create_recurring_task(client, owner, date(2026, 3, 2), project_id=project_id)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    result = update_task_body(
+        db, caller, task_id=task["id"], scheduled_date="2026-03-01"
+    )
+
+    assert result["scheduled_date"] == "2026-03-01"
+    assert result["due_date"] == "2026-03-02"
+    assert result["recurrence"] == {"frequency": "weekly", "interval_days": None}
+
+
+def test_clear_empties_the_scheduled_date_alone(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    task = create_task_record(
+        client,
+        owner,
+        "T",
+        project_id=project_id,
+        due_date="2026-03-02",
+        scheduled_date="2026-03-01",
+    )
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    result = update_task_body(db, caller, task_id=task["id"], clear=["scheduled_date"])
+
+    assert result["scheduled_date"] is None
+    assert result["due_date"] == "2026-03-02"
+
+
+def test_sending_a_scheduled_date_and_clearing_it_at_once_is_refused(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    task = create_task_record(
+        client, owner, "T", project_id=project_id, scheduled_date="2026-03-01"
+    )
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    with pytest.raises(ToolError) as exc_info:
+        update_task_body(
+            db,
+            caller,
+            task_id=task["id"],
+            scheduled_date="today",
+            clear=["scheduled_date"],
+        )
+    message = str(exc_info.value)
+    assert "invalid_argument" in message
+    assert "scheduled_date" in message
+    assert _get(client, owner, task["id"])["scheduled_date"] == "2026-03-01"
+
+
+def test_clearing_the_scheduled_date_over_the_protocol(
+    client: TestClient, db: Session
+) -> None:
+    """`clear`'s literal list is the tool's own argument schema: the protocol checks it."""
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    task = create_task_record(
+        client, owner, "T", project_id=project_id, scheduled_date="2026-03-01"
+    )
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    )
+
+    call_tool(
+        client,
+        headers,
+        "update_task",
+        {"task_id": task["id"], "clear": ["scheduled_date"]},
+    )
+
+    assert _get(client, owner, task["id"])["scheduled_date"] is None
+
+
+def test_a_null_scheduled_date_is_refused_rather_than_read_as_clear(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    task = create_task_record(
+        client, owner, "T", project_id=project_id, scheduled_date="2026-03-01"
+    )
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    )
+
+    try:
+        call_tool(
+            client,
+            headers,
+            "update_task",
+            {"task_id": task["id"], "scheduled_date": None},
+        )
+        raise AssertionError("expected a refusal")
+    except ProtocolToolError as exc:
+        assert "invalid_argument" in exc.message
+        assert "scheduled_date" in exc.message
+        assert "null" in exc.message
+    assert _get(client, owner, task["id"])["scheduled_date"] == "2026-03-01"
+
+
+def _refusal_for(
+    db: Session, headers: dict[str, str], task_id: str, field: str
+) -> str:
+    """The refusal one date change meets, worded exactly as the tool words it."""
+    caller = caller_for(db, headers)
+    with pytest.raises(ToolError) as exc_info:
+        update_task_body(db, caller, task_id=task_id, **{field: "2026-03-04"})
+    return str(exc_info.value)
+
+
+def test_without_the_write_grant_scheduling_is_refused_as_a_due_date_change(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    task = create_task_record(client, owner, "T", project_id=project_id)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=READ_ONLY
+    )
+
+    scheduled = _refusal_for(db, headers, task["id"], "scheduled_date")
+    due = _refusal_for(db, headers, task["id"], "due_date")
+
+    assert "permission_not_granted" in scheduled
+    assert scheduled == due
+    assert _get(client, owner, task["id"])["scheduled_date"] is None
+
+
+def test_outside_scope_scheduling_is_refused_as_a_due_date_change(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    outside = create_project(client, owner, "Outside")
+    inside = create_project(client, owner, "Inside")
+    task = create_task_record(client, owner, "T", project_id=outside)
+    headers = bot_headers(
+        client, owner, project_ids=[inside], permissions=ALL_PERMISSIONS
+    )
+
+    scheduled = _refusal_for(db, headers, task["id"], "scheduled_date")
+    due = _refusal_for(db, headers, task["id"], "due_date")
+
+    assert "outside_scope" in scheduled
+    assert scheduled == due
+    assert _get(client, owner, task["id"])["scheduled_date"] is None

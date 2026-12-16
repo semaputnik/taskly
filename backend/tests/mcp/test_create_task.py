@@ -9,7 +9,7 @@ tool's own argument schema, enforced by the MCP SDK before a call ever
 reaches `create_task_body`, so they still go through the protocol.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -74,6 +74,97 @@ def test_creates_a_task_with_every_field_in_one_call(
     assert result["due_date"] == TODAY
     assert result["tags"] == ["release"]
     assert result["assignee_bot_user"]["name"] == "Agent"
+
+
+# --- Scheduled date: the owner's plan, read like the due date ---------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("2026-03-05", date(2026, 3, 5)),
+        ("today", date.today()),
+        ("tomorrow", date.today() + timedelta(days=1)),
+        ("+3d", date.today() + timedelta(days=3)),
+    ],
+)
+def test_scheduled_date_takes_every_date_form(
+    client: TestClient, db: Session, raw: str, expected: date
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    result = create_task_body(
+        db, caller, title="Plan", project=project_id, scheduled_date=raw
+    )
+
+    assert result["scheduled_date"] == expected.isoformat()
+    # A plan is not a deadline: scheduling sets no due date.
+    assert result["due_date"] is None
+
+
+def test_scheduled_date_and_due_date_are_set_independently(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    # Planned after its deadline: allowed, nothing moves the other.
+    result = create_task_body(
+        db,
+        caller,
+        title="Late on purpose",
+        project=project_id,
+        due_date="2026-03-02",
+        scheduled_date="2026-03-04",
+    )
+
+    assert result["due_date"] == "2026-03-02"
+    assert result["scheduled_date"] == "2026-03-04"
+
+
+def test_an_invalid_scheduled_date_is_refused(client: TestClient, db: Session) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    )
+    caller = caller_for(db, headers)
+
+    with pytest.raises(ToolError) as exc_info:
+        create_task_body(
+            db, caller, title="Plan", project=project_id, scheduled_date="someday"
+        )
+    assert "invalid_date" in str(exc_info.value)
+
+
+def test_a_null_scheduled_date_is_refused(client: TestClient, db: Session) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    headers = bot_headers(
+        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    )
+
+    try:
+        call_tool(
+            client,
+            headers,
+            "create_task",
+            {"title": "Plan", "project": project_id, "scheduled_date": None},
+        )
+        raise AssertionError("expected a refusal")
+    except ProtocolToolError as exc:
+        assert "invalid_argument" in exc.message
+        assert "scheduled_date" in exc.message
+        assert "null" in exc.message
 
 
 # --- Project: by name, by id, the Inbox default, ambiguity -------------------
