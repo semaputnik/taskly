@@ -271,7 +271,7 @@ function ScheduleForToday({
       onClick={() => void schedule(today)}
       disabled={isPending}
       aria-label={`Schedule for today: ${task.title}`}
-      className="focus-visible:ring-ring/50 text-ink-2 hover:text-ink rounded-sm font-medium whitespace-nowrap underline-offset-[3px] outline-none hover:underline focus-visible:ring-[3px] disabled:opacity-50 pointer-coarse:-my-3 pointer-coarse:py-3"
+      className="focus-visible:ring-ring/50 text-ink-2 hover:text-ink rounded-sm font-medium whitespace-nowrap underline-offset-[3px] outline-none hover:underline focus-visible:ring-[3px] disabled:opacity-50 pointer-coarse:-my-3.5 pointer-coarse:py-3.5"
     >
       Schedule for today
     </button>
