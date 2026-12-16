@@ -531,6 +531,13 @@ def _task_filters(*, owner_id: uuid.UUID, query: TaskQuery) -> list[Any]:
         conditions.append(col(Task.due_date) < date.today())
         conditions.append(is_open(Task))
 
+    if query.scheduled_from is not None:
+        conditions.append(col(Task.scheduled_date) >= query.scheduled_from)
+    if query.scheduled_to is not None:
+        conditions.append(col(Task.scheduled_date) <= query.scheduled_to)
+    if query.unscheduled:
+        conditions.append(col(Task.scheduled_date).is_(None))
+
     return conditions
 
 
@@ -538,6 +545,7 @@ def _task_filters(*, owner_id: uuid.UUID, query: TaskQuery) -> list[Any]:
 # created order reads backwards: the point of it is what has just arrived.
 _NATURAL_ORDER = {
     TaskSort.DUE_DATE: SortOrder.ASC,
+    TaskSort.SCHEDULED_DATE: SortOrder.ASC,
     TaskSort.PRIORITY: SortOrder.ASC,
     TaskSort.CREATED_AT: SortOrder.DESC,
 }
@@ -559,6 +567,12 @@ def _task_ordering(query: TaskQuery) -> list[Any]:
         # A task with no due date is not early or late, so it goes last either
         # way rather than leading one of the two orders.
         ordering = nullslast(due_date.desc() if descending else due_date.asc())
+    elif sort is TaskSort.SCHEDULED_DATE:
+        scheduled_date = col(Task.scheduled_date)
+        # A task planned for no day comes after the plan in both directions.
+        ordering = nullslast(
+            scheduled_date.desc() if descending else scheduled_date.asc()
+        )
     elif sort is TaskSort.CREATED_AT:
         ordering = created_at.desc() if descending else created_at.asc()
     else:

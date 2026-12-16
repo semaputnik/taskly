@@ -58,12 +58,13 @@ class TaskSort(StrEnum):
     How a task list can be ordered, and which way round each one naturally
     runs when the request names no direction (FR-06.4).
 
-    Due date means soonest first and priority means P1 first, because that is
-    the work to reach for. Creation means newest first, because the reason to
+    Due date and scheduled date mean soonest first and priority means P1
+    first, because that is the work to reach for. Creation means newest first, because the reason to
     order by it is to see what has just arrived.
     """
 
     DUE_DATE = "due_date"
+    SCHEDULED_DATE = "scheduled_date"
     PRIORITY = "priority"
     CREATED_AT = "created_at"
 
@@ -160,6 +161,12 @@ class TaskQuery(SQLModel):
     # filter leaves done out on its own. Narrowing further, to particular open
     # statuses, is the status filter's business.
     overdue: bool = False
+    # The same inclusive range over the scheduled date, the day the task is
+    # planned for. The due-date filters above never read it.
+    scheduled_from: date | None = None
+    scheduled_to: date | None = None
+    # Tasks planned for no day: the owner's way to find what is still to plan.
+    unscheduled: bool = False
     # Which side of the archive to list: live work by default, or only the
     # tasks of archived projects when the archive is asked for explicitly
     # (FR-05.14). Never both at once, so an archived task cannot slip into an

@@ -339,11 +339,16 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   - tag
   - priority
   - status: any one of the five open statuses
-  - due date
+  - due date: a range of days, and overdue
+  - scheduled date: a range of days, or "not scheduled" (no scheduled date
+    at all), the way to find the tasks not planned yet; the due-date filters
+    never read the scheduled date, and this one never reads the due date
 - **FR-06.3** Filters can be combined; a task must match all active filters.
-- **FR-06.4** The task list can be sorted by due date, by priority and by
-  when each task was filed. Each order has a natural direction it runs in
-  when none is named: soonest first, P1 first, and newest first. Choosing an
+- **FR-06.4** The task list can be sorted by due date, by scheduled date, by
+  priority and by when each task was filed. Each order has a natural direction
+  it runs in when none is named: soonest first for both dates, P1 first, and
+  newest first. A task with no date of the kind being sorted by comes after
+  those that have one, in both directions. Choosing an
   order gives that direction; choosing it again reverses it. The order and
   any reversal live in the list's URL. The list's default order is newest
   filed first, with every subtask shown under its root task rather than at

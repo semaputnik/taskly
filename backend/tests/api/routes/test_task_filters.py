@@ -655,3 +655,164 @@ def test_being_on_bot_users_and_on_one_of_them_is_allowed(
     assert _titles(client, headers, assigned_to_bots=True, assignee_id=bot["id"]) == [
         "On the bot"
     ]
+
+
+def test_filter_by_a_scheduled_date_range(client: TestClient, db: Session) -> None:
+    headers = new_user_headers(client, db)
+
+    create_task_record(client, headers, "Yesterday", scheduled_date=str(YESTERDAY))
+    create_task_record(client, headers, "Today", scheduled_date=str(TODAY))
+    create_task_record(client, headers, "Next week", scheduled_date=str(NEXT_WEEK))
+    # Due inside the range, but planned for no day: the range is on the plan.
+    create_task_record(client, headers, "Not planned", due_date=str(TODAY))
+
+    # The range takes both ends with it.
+    assert _titles(
+        client, headers, scheduled_from=str(TODAY), scheduled_to=str(TODAY)
+    ) == ["Today"]
+    assert sorted(
+        _titles(client, headers, scheduled_from=str(YESTERDAY), scheduled_to=str(TODAY))
+    ) == ["Today", "Yesterday"]
+    assert _titles(client, headers, scheduled_to=str(YESTERDAY)) == ["Yesterday"]
+    assert sorted(_titles(client, headers, scheduled_from=str(TODAY))) == [
+        "Next week",
+        "Today",
+    ]
+
+
+def test_filter_for_unscheduled_tasks(client: TestClient, db: Session) -> None:
+    headers = new_user_headers(client, db)
+
+    create_task_record(client, headers, "Planned", scheduled_date=str(TODAY))
+    create_task_record(client, headers, "Due but not planned", due_date=str(TODAY))
+    create_task_record(client, headers, "Nothing at all")
+
+    assert sorted(_titles(client, headers, unscheduled=True)) == [
+        "Due but not planned",
+        "Nothing at all",
+    ]
+
+
+def test_the_scheduled_date_filters_combine_with_the_others(
+    client: TestClient, db: Session
+) -> None:
+    headers = new_user_headers(client, db)
+    work_id = create_project(client, headers, "Work")
+
+    create_task_record(
+        client,
+        headers,
+        "Planned at work",
+        project_id=work_id,
+        scheduled_date=str(TODAY),
+    )
+    create_task_record(client, headers, "Planned elsewhere", scheduled_date=str(TODAY))
+    create_task_record(client, headers, "Unplanned at work", project_id=work_id)
+    create_task_record(client, headers, "Unplanned elsewhere")
+    create_task_record(
+        client,
+        headers,
+        "Unplanned urgent",
+        project_id=work_id,
+        tags=["urgent"],
+    )
+
+    assert _titles(
+        client,
+        headers,
+        project_id=work_id,
+        scheduled_from=str(TODAY),
+        scheduled_to=str(TODAY),
+    ) == ["Planned at work"]
+    assert sorted(_titles(client, headers, project_id=work_id, unscheduled=True)) == [
+        "Unplanned at work",
+        "Unplanned urgent",
+    ]
+    assert _titles(client, headers, tag="urgent", unscheduled=True) == [
+        "Unplanned urgent"
+    ]
+
+
+def test_the_due_date_filters_still_read_the_due_date(
+    client: TestClient, db: Session
+) -> None:
+    headers = new_user_headers(client, db)
+
+    # Each task's plan sits on the other side of the filter from its deadline.
+    create_task_record(
+        client,
+        headers,
+        "Late, planned ahead",
+        due_date=str(YESTERDAY),
+        scheduled_date=str(NEXT_WEEK),
+    )
+    create_task_record(
+        client,
+        headers,
+        "Due ahead, plan slipped",
+        due_date=str(NEXT_WEEK),
+        scheduled_date=str(YESTERDAY),
+    )
+
+    assert _titles(client, headers, overdue=True) == ["Late, planned ahead"]
+    assert _titles(client, headers, due_to=str(YESTERDAY)) == ["Late, planned ahead"]
+    assert _titles(client, headers, due_from=str(NEXT_WEEK)) == [
+        "Due ahead, plan slipped"
+    ]
+
+
+def test_sort_by_scheduled_date_both_ways(client: TestClient, db: Session) -> None:
+    headers = new_user_headers(client, db)
+
+    create_task_record(client, headers, "Later", scheduled_date=str(NEXT_WEEK))
+    create_task_record(client, headers, "Unplanned", due_date=str(YESTERDAY))
+    create_task_record(client, headers, "Sooner", scheduled_date=str(TODAY))
+
+    # A task with no plan is read after the plan, whichever way it runs.
+    assert _titles(client, headers, sort="scheduled_date") == [
+        "Sooner",
+        "Later",
+        "Unplanned",
+    ]
+    assert _titles(client, headers, sort="scheduled_date", order="asc") == [
+        "Sooner",
+        "Later",
+        "Unplanned",
+    ]
+    assert _titles(client, headers, sort="scheduled_date", order="desc") == [
+        "Later",
+        "Sooner",
+        "Unplanned",
+    ]
+
+
+def test_the_scheduled_date_filters_give_a_bot_user_only_its_scope(
+    client: TestClient, db: Session
+) -> None:
+    headers = new_user_headers(client, db)
+    in_scope = create_project(client, headers, "In scope")
+    out_of_scope = create_project(client, headers, "Out of scope")
+    create_task_record(
+        client, headers, "Planned in", project_id=in_scope, scheduled_date=str(TODAY)
+    )
+    create_task_record(
+        client,
+        headers,
+        "Planned out",
+        project_id=out_of_scope,
+        scheduled_date=str(TODAY),
+    )
+    create_task_record(client, headers, "Unplanned in", project_id=in_scope)
+    create_task_record(client, headers, "Unplanned out", project_id=out_of_scope)
+    bot_headers = issue_bot_headers(
+        client, headers, project_ids=[in_scope], permissions=ALL_PERMISSIONS
+    )
+
+    assert _titles(
+        client, bot_headers, scheduled_from=str(TODAY), scheduled_to=str(TODAY)
+    ) == ["Planned in"]
+    assert _titles(client, bot_headers, unscheduled=True) == ["Unplanned in"]
+    assert _titles(client, bot_headers, sort="scheduled_date") == [
+        "Planned in",
+        "Unplanned in",
+    ]
