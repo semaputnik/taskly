@@ -57,6 +57,7 @@ const FIELD_LABELS: Record<string, string> = {
   title: "title",
   description: "description",
   due_date: "due date",
+  scheduled_date: "scheduled date",
   priority: "priority",
   tags: "tags",
   recurrence: "repeat",
@@ -104,6 +105,13 @@ function describeBatch(changes: Record<string, unknown>): string {
         : "due date cleared",
     )
   }
+  if ("scheduled_date" in changes) {
+    said.push(
+      changes.scheduled_date
+        ? `scheduled ${formatDayPlain(changes.scheduled_date as string)}`
+        : "scheduled date cleared",
+    )
+  }
   const project = changes.project as { name?: string } | undefined
   if (project?.name) said.push(`moved to ${project.name}`)
   const added = changes.added_tags as string[] | undefined
@@ -139,6 +147,13 @@ function changedFields(changes: Record<string, FieldChange>): string | null {
       changes.due_date.to
         ? `set the due date to ${formatDayPlain(changes.due_date.to as string)}`
         : "cleared the due date",
+    )
+  }
+  if (changes.scheduled_date) {
+    said.push(
+      changes.scheduled_date.to
+        ? `set the scheduled date to ${formatDayPlain(changes.scheduled_date.to as string)}`
+        : "cleared the scheduled date",
     )
   }
   if (changes.priority) {

@@ -3240,6 +3240,18 @@ export const TaskSnapshotSchema = {
             ],
             title: 'Due Date'
         },
+        scheduled_date: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Scheduled Date'
+        },
         priority: {
             anyOf: [
                 {

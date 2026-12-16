@@ -1870,6 +1870,10 @@ export type TaskSnapshot = {
      * Due Date
      */
     due_date?: string | null;
+    /**
+     * Scheduled Date
+     */
+    scheduled_date?: string | null;
     priority?: TaskPriority | null;
     status?: TaskStatus | null;
     project?: ProjectRef | null;

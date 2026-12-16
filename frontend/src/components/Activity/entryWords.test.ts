@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test"
 
 import type { ActivityAction, ActivityEntryPublic } from "@/client"
 import { STATUSES } from "@/components/Tasks/statuses"
+import { formatDayPlain } from "@/lib/dates"
 import { type EntryWords, entryWords } from "./entryWords"
+
+// A day in the reader's own words, which `lib/dates.test.ts` pins down: the
+// rows below test the sentence around it, not the locale's date format.
+const MAR_2 = formatDayPlain("2020-03-02")
+const MAR_5 = formatDayPlain("2020-03-05")
 
 /**
  * A row for every action, typed over `ActivityAction` itself rather than a
@@ -140,6 +146,42 @@ const cases: Case[] = [
     },
     implicit: {
       verb: "cleared the due date, set the priority to P1 and tagged it b",
+      subject: false,
+      after: "",
+    },
+  },
+  {
+    name: "task_changed, scheduled date set",
+    entry: entry("task_changed", {
+      changes: { scheduled_date: { from: null, to: "2020-03-02" } },
+    }),
+    names: { verb: "Changed the scheduled date of", subject: true, after: "" },
+    implicit: {
+      verb: `set the scheduled date to ${MAR_2}`,
+      subject: false,
+      after: "",
+    },
+  },
+  {
+    name: "task_changed, scheduled date moved",
+    entry: entry("task_changed", {
+      changes: { scheduled_date: { from: "2020-03-02", to: "2020-03-05" } },
+    }),
+    names: { verb: "Changed the scheduled date of", subject: true, after: "" },
+    implicit: {
+      verb: `set the scheduled date to ${MAR_5}`,
+      subject: false,
+      after: "",
+    },
+  },
+  {
+    name: "task_changed, scheduled date cleared",
+    entry: entry("task_changed", {
+      changes: { scheduled_date: { from: "2020-03-05", to: null } },
+    }),
+    names: { verb: "Changed the scheduled date of", subject: true, after: "" },
+    implicit: {
+      verb: "cleared the scheduled date",
       subject: false,
       after: "",
     },
@@ -302,6 +344,40 @@ const cases: Case[] = [
     },
     implicit: {
       verb: "changed it along with 2 other tasks",
+      subject: false,
+      after: "",
+    },
+  },
+  {
+    name: "tasks_bulk_changed, scheduled",
+    entry: entry("tasks_bulk_changed", {
+      task_count: 2,
+      changes: { scheduled_date: "2020-03-02" },
+    }),
+    names: {
+      verb: `Changed 2 tasks: scheduled ${MAR_2}`,
+      subject: false,
+      after: "",
+    },
+    implicit: {
+      verb: "changed it along with 1 other task",
+      subject: false,
+      after: "",
+    },
+  },
+  {
+    name: "tasks_bulk_changed, scheduled date cleared",
+    entry: entry("tasks_bulk_changed", {
+      task_count: 2,
+      changes: { scheduled_date: null },
+    }),
+    names: {
+      verb: "Changed 2 tasks: scheduled date cleared",
+      subject: false,
+      after: "",
+    },
+    implicit: {
+      verb: "changed it along with 1 other task",
       subject: false,
       after: "",
     },
