@@ -9,7 +9,6 @@ from datetime import date
 from typing import Any
 
 import pytest
-from sqlalchemy import event
 from sqlmodel import Session, select
 
 from app import crud, deletions
@@ -27,6 +26,7 @@ from app.models import (
     User,
     UserCreate,
 )
+from tests.utils.counting import counting
 from tests.utils.utils import random_email
 
 
@@ -343,15 +343,8 @@ def test_a_batch_in_an_archived_project_is_refused(db: Session, owner: User) -> 
 
 @pytest.fixture
 def statements(db: Session) -> Iterator[list[str]]:
-    recorded: list[str] = []
-    engine = db.get_bind()
-
-    def record(*args: Any) -> None:
-        recorded.append(str(args[2]))
-
-    event.listen(engine, "before_cursor_execute", record)
-    yield recorded
-    event.remove(engine, "before_cursor_execute", record)
+    with counting(db) as recorded:
+        yield recorded
 
 
 def test_a_page_of_events_costs_a_fixed_number_of_queries(

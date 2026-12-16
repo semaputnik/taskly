@@ -1,17 +1,14 @@
 import uuid
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event
 from sqlmodel import Session, func, select
 
 from app.core.config import settings
-from app.core.db import engine
 from app.models import Deletion, Project
 from tests.utils.accounts import (
     archive_project,
@@ -21,6 +18,7 @@ from tests.utils.accounts import (
     my_id,
     unarchive_project,
 )
+from tests.utils.counting import counting
 from tests.utils.user import new_user_headers
 
 API = settings.API_V1_STR
@@ -185,21 +183,6 @@ def test_another_users_project_cannot_be_archived_or_unarchived(
 # --- The derived cascade ------------------------------------------------------
 
 
-@contextmanager
-def _statements() -> Iterator[list[str]]:
-    """Every SQL statement the application sends while the block runs."""
-    seen: list[str] = []
-
-    def record(_conn, _cursor, statement, _params, _context, _executemany) -> None:
-        seen.append(statement)
-
-    event.listen(engine, "before_cursor_execute", record)
-    try:
-        yield seen
-    finally:
-        event.remove(engine, "before_cursor_execute", record)
-
-
 def test_archiving_writes_nothing_but_the_project(
     client: TestClient, db: Session
 ) -> None:
@@ -209,7 +192,7 @@ def test_archiving_writes_nothing_but_the_project(
     create_task_record(client, headers, "Child", parent_id=root["id"])
 
     for toggle in (archive_project, unarchive_project):
-        with _statements() as seen:
+        with counting(db) as seen:
             assert toggle(client, headers, project_id).status_code == 200
         writes = [
             s
