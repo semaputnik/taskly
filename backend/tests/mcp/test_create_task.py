@@ -31,7 +31,7 @@ from tests.utils.accounts import (
 )
 from tests.utils.mcp import ToolError as ProtocolToolError
 from tests.utils.mcp import bot_headers, call_tool
-from tests.utils.mcp_body import caller_for, refusal_message
+from tests.utils.mcp_body import bot_caller, refusal_message
 
 API = settings.API_V1_STR
 TODAY = date.today().isoformat()
@@ -46,10 +46,9 @@ def test_creates_a_task_with_every_field_in_one_call(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Work")
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(
         db,
@@ -92,10 +91,9 @@ def test_scheduled_date_takes_every_date_form(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(
         db, caller, title="Plan", project=project_id, scheduled_date=raw
@@ -111,10 +109,9 @@ def test_scheduled_date_and_due_date_are_set_independently(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     # Planned after its deadline: allowed, nothing moves the other.
     result = create_task_body(
@@ -133,10 +130,9 @@ def test_scheduled_date_and_due_date_are_set_independently(
 def test_an_invalid_scheduled_date_is_refused(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         create_task_body,
@@ -178,10 +174,9 @@ def test_project_is_accepted_by_name_case_insensitively(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Work")
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(db, caller, title="T", project="work")
     assert result["project_id"] == project_id
@@ -193,10 +188,9 @@ def test_ambiguous_project_name_is_refused_with_matching_ids(
     owner = create_user_headers(client, db)
     first = create_project(client, owner, "Dup")
     second = create_project(client, owner, "Dup")
-    headers = bot_headers(
-        client, owner, project_ids=[first, second], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[first, second], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(create_task_body, db, caller, title="T", project="Dup")
     assert "ambiguous_project_name" in message
@@ -210,10 +204,9 @@ def test_a_task_without_a_project_lands_in_the_inbox_when_in_scope(
     owner = create_user_headers(client, db)
     inbox = inbox_project_id(client, owner)
     other = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[inbox, other], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[inbox, other], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(db, caller, title="Unsorted")
     assert result["project_id"] == inbox
@@ -224,8 +217,9 @@ def test_a_task_without_a_project_is_refused_when_the_inbox_is_out_of_scope(
 ) -> None:
     owner = create_user_headers(client, db)
     other = create_project(client, owner)
-    headers = bot_headers(client, owner, project_ids=[other], permissions=CREATE_ONLY)
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[other], permissions=CREATE_ONLY
+    )
 
     message = refusal_message(create_task_body, db, caller, title="Unsorted")
     assert "outside_scope" in message
@@ -238,10 +232,9 @@ def test_a_subtask_follows_its_parents_project(client: TestClient, db: Session) 
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Work")
     root = create_task_record(client, owner, "Root", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(db, caller, title="Sub", parent_task_id=root["id"])
     assert result["project_id"] == project_id
@@ -254,10 +247,9 @@ def test_a_subtask_naming_its_own_project_is_refused(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Work")
     root = create_task_record(client, owner, "Root", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         create_task_body,
@@ -277,10 +269,9 @@ def test_a_subtask_naming_its_own_project_is_refused(
 def test_status_defaults_to_to_do(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(db, caller, title="T", project=project_id)
     assert result["status"] == "todo"
@@ -290,10 +281,9 @@ def test_a_subtask_status_defaults_to_to_do(client: TestClient, db: Session) -> 
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     root = create_task_record(client, owner, "Root", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(db, caller, title="Sub", parent_task_id=root["id"])
     assert result["status"] == "todo"
@@ -302,10 +292,9 @@ def test_a_subtask_status_defaults_to_to_do(client: TestClient, db: Session) -> 
 def test_backlog_can_still_be_named(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(
         db, caller, title="T", project=project_id, status=TaskStatus.BACKLOG
@@ -316,10 +305,9 @@ def test_backlog_can_still_be_named(client: TestClient, db: Session) -> None:
 def test_a_named_status_is_honored(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(
         db, caller, title="T", project=project_id, status=TaskStatus.WAITING
@@ -335,10 +323,9 @@ def test_a_recurring_task_is_created_with_its_frequency(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(
         db,
@@ -358,10 +345,9 @@ def test_a_recurring_task_without_a_due_date_is_refused(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         create_task_body,
@@ -378,10 +364,9 @@ def test_a_recurring_subtask_is_refused(client: TestClient, db: Session) -> None
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     root = create_task_record(client, owner, "Root", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         create_task_body,
@@ -400,10 +385,9 @@ def test_a_recurring_task_created_done_is_refused(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         create_task_body,
@@ -426,10 +410,14 @@ def test_assignee_self_names_the_connecting_bot(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY, name="Agent"
+    _, caller = bot_caller(
+        client,
+        db,
+        owner,
+        project_ids=[project_id],
+        permissions=CREATE_ONLY,
+        name="Agent",
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(
         db, caller, title="T", project=project_id, assignee="self"
@@ -441,10 +429,9 @@ def test_assignee_owner_names_the_human_owner(client: TestClient, db: Session) -
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     owner_id = my_id(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(
         db, caller, title="T", project=project_id, assignee="owner"
@@ -459,10 +446,9 @@ def test_no_assignee_puts_the_task_on_the_owner_not_the_bot(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     owner_id = my_id(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     task = create_task_body(db, caller, title="T", project=project_id)
     subtask = create_task_body(db, caller, title="S", parent_task_id=task["id"])
@@ -478,10 +464,9 @@ def test_assignee_by_another_bot_users_id(client: TestClient, db: Session) -> No
     target = create_bot_user(
         client, owner, project_ids=[], permissions=READ_ONLY, name="Triage bot"
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(
         db, caller, title="T", project=project_id, assignee=target["id"]
@@ -498,10 +483,9 @@ def test_assignee_outside_the_owners_bots_is_refused(
     stranger = create_bot_user(
         client, other_owner, project_ids=[], permissions=READ_ONLY
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         create_task_body,
@@ -517,10 +501,9 @@ def test_assignee_outside_the_owners_bots_is_refused(
 def test_an_invalid_assignee_string_is_refused(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         create_task_body, db, caller, title="T", project=project_id, assignee="whoever"
@@ -536,10 +519,9 @@ def test_a_deleted_bot_user_takes_no_new_task(client: TestClient, db: Session) -
     )
     r = client.delete(f"{API}/bot-users/{target['id']}", headers=owner)
     assert r.status_code == 200, r.text
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         create_task_body,
@@ -558,13 +540,13 @@ def test_a_deleted_bot_user_takes_no_new_task(client: TestClient, db: Session) -
 def test_tags_are_applied_by_name(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
+    _, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[project_id],
         permissions={**CREATE_ONLY, "create_tags": True},
     )
-    caller = caller_for(db, headers)
 
     result = create_task_body(
         db, caller, title="T", project=project_id, tags=["urgent", "ci"]
@@ -578,10 +560,9 @@ def test_a_new_tag_name_needs_the_grant_and_names_the_new_ones(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     client.post(f"{API}/tags/", headers=owner, json={"name": "urgent"})
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         create_task_body,
@@ -603,14 +584,14 @@ def test_a_new_tag_name_needs_the_grant_and_names_the_new_ones(
 def test_the_reporter_is_always_the_bot_user(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
+    _, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[project_id],
         permissions=CREATE_ONLY,
         name="Filing bot",
     )
-    caller = caller_for(db, headers)
 
     task = create_task_body(db, caller, title="T", project=project_id)
 
@@ -628,8 +609,7 @@ def test_without_create_tasks_permission_is_refused_by_name(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(client, owner, project_ids=[project_id], permissions={})
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id], permissions={})
 
     message = refusal_message(
         create_task_body, db, caller, title="T", project=project_id
@@ -644,10 +624,9 @@ def test_a_project_outside_scope_is_refused_by_name(
     owner = create_user_headers(client, db)
     in_scope = create_project(client, owner, "In scope")
     outside = create_project(client, owner, "Outside")
-    headers = bot_headers(
-        client, owner, project_ids=[in_scope], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[in_scope], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(create_task_body, db, caller, title="T", project=outside)
     assert "outside_scope" in message
@@ -657,10 +636,9 @@ def test_a_project_outside_scope_is_refused_by_name(
 def test_the_archive_refuses_creation(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Shelved")
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
     )
-    caller = caller_for(db, headers)
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
 

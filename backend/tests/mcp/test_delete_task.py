@@ -19,8 +19,7 @@ from tests.utils.accounts import (
     create_user_headers,
     get_task_record,
 )
-from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for, refusal_message
+from tests.utils.mcp_body import bot_caller, refusal_message
 
 API = settings.API_V1_STR
 
@@ -38,10 +37,9 @@ def test_deleting_a_task_with_no_subtasks_needs_only_its_id(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "Scrap it", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=DELETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=DELETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = delete_task_body(db, caller, task_id=task["id"])
 
@@ -54,10 +52,9 @@ def test_a_short_id_prefix_resolves(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=DELETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=DELETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = delete_task_body(db, caller, task_id=task["id"][:8])
     assert result["deleted"] is True
@@ -74,10 +71,9 @@ def test_deleting_a_parent_with_subtasks_is_refused_naming_them(
     project_id = create_project(client, owner)
     root = create_task_record(client, owner, "Root", project_id=project_id)
     child = create_task_record(client, owner, "Child", parent_id=root["id"])
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=DELETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=DELETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(delete_task_body, db, caller, task_id=root["id"])
     assert "task_has_subtasks" in message
@@ -101,10 +97,9 @@ def test_the_refusal_lists_several_subtasks_a_comma_cannot_split(
     root = create_task_record(client, owner, "Shop", project_id=project_id)
     first = create_task_record(client, owner, "Milk, eggs", parent_id=root["id"])
     second = create_task_record(client, owner, "Bread", parent_id=root["id"])
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=DELETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=DELETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(delete_task_body, db, caller, task_id=root["id"])
     assert message == (
@@ -126,10 +121,9 @@ def test_the_refusal_names_a_done_subtask_too(client: TestClient, db: Session) -
     done_child = create_task_record(
         client, owner, "Done child", parent_id=root["id"], status="done"
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=DELETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=DELETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(delete_task_body, db, caller, task_id=root["id"])
     assert "Done child" in message
@@ -144,10 +138,9 @@ def test_confirming_delete_subtasks_takes_the_whole_subtree_down(
     root = create_task_record(client, owner, "Root", project_id=project_id)
     child = create_task_record(client, owner, "Child", parent_id=root["id"])
     grandchild = create_task_record(client, owner, "Grandchild", parent_id=child["id"])
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=DELETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=DELETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = delete_task_body(db, caller, task_id=root["id"], delete_subtasks=True)
 
@@ -168,8 +161,7 @@ def test_without_delete_tasks_permission_is_refused_by_name(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(client, owner, project_ids=[project_id], permissions={})
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id], permissions={})
 
     message = refusal_message(delete_task_body, db, caller, task_id=task["id"])
     assert "permission_not_granted" in message
@@ -183,8 +175,9 @@ def test_outside_scope_is_refused_by_name(client: TestClient, db: Session) -> No
     inside = create_project(client, owner, "Inside")
     outside = create_project(client, owner, "Outside")
     task = create_task_record(client, owner, "T", project_id=outside)
-    headers = bot_headers(client, owner, project_ids=[inside], permissions=DELETE_ONLY)
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[inside], permissions=DELETE_ONLY
+    )
 
     message = refusal_message(delete_task_body, db, caller, task_id=task["id"])
     assert "outside_scope" in message
@@ -195,10 +188,9 @@ def test_the_archive_refuses_a_delete(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Shelved")
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=DELETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=DELETE_ONLY
     )
-    caller = caller_for(db, headers)
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
 

@@ -27,7 +27,7 @@ from tests.utils.accounts import (
 )
 from tests.utils.mcp import ToolError as ProtocolToolError
 from tests.utils.mcp import bot_headers, call_tool
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import bot_caller
 
 _SENTENCE = "That project is archived; restore it to work in it again."
 
@@ -74,7 +74,7 @@ def test_a_body_called_directly_still_raises_the_refusal(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, name="Shelved")
     task = create_task_record(client, owner, "Task", project_id=project_id)
-    caller = caller_for(db, bot_headers(client, owner, project_ids=[project_id]))
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
 

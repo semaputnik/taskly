@@ -56,8 +56,7 @@ from tests.utils.accounts import (
     create_user_headers,
     my_id,
 )
-from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import bot_caller
 
 API = settings.API_V1_STR
 
@@ -229,10 +228,10 @@ def test_a_pre_statuses_batch_reads_as_what_it_did_end_to_end(
     assert (entry_id in _ids_of_kind(client, owner, "completed")) is completed
     assert (entry_id in _ids_of_kind(client, owner, "changed")) is not completed
 
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    result = search_activity_body(db, caller_for(db, headers))
+    result = search_activity_body(db, caller)
     whats = [row["what"] for row in result["entries"]]
     said = "completed" if completed else "reopened"
     assert f"Changed 2 tasks: {said}" in whats

@@ -24,8 +24,7 @@ from tests.utils.accounts import (
     create_user_headers,
     get_task_record,
 )
-from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for, refusal_message
+from tests.utils.mcp_body import bot_caller, refusal_message
 
 API = settings.API_V1_STR
 
@@ -60,10 +59,9 @@ def test_closing_a_task_with_no_open_subtasks_needs_only_its_id(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "Ship it", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = complete_task_body(db, caller, task_id=task["id"])
 
@@ -77,10 +75,9 @@ def test_a_short_id_prefix_resolves(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = complete_task_body(db, caller, task_id=task["id"][:8])
     assert result["id"] == task["id"]
@@ -97,10 +94,9 @@ def test_closing_a_parent_with_open_subtasks_is_refused_naming_them(
     project_id = create_project(client, owner)
     root = create_task_record(client, owner, "Root", project_id=project_id)
     child = create_task_record(client, owner, "Child", parent_id=root["id"])
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(complete_task_body, db, caller, task_id=root["id"])
     assert "task_has_uncompleted_subtasks" in message
@@ -123,10 +119,9 @@ def test_the_refusal_lists_several_open_subtasks_a_comma_cannot_split(
     root = create_task_record(client, owner, "Shop", project_id=project_id)
     first = create_task_record(client, owner, "Milk, eggs", parent_id=root["id"])
     second = create_task_record(client, owner, "Bread", parent_id=root["id"])
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(complete_task_body, db, caller, task_id=root["id"])
     assert message == (
@@ -144,10 +139,9 @@ def test_answering_complete_closes_the_subtasks_too(
     project_id = create_project(client, owner)
     root = create_task_record(client, owner, "Root", project_id=project_id)
     child = create_task_record(client, owner, "Child", parent_id=root["id"])
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = complete_task_body(
         db, caller, task_id=root["id"], subtasks=SubtaskCompletion.COMPLETE
@@ -166,10 +160,9 @@ def test_answering_leave_uncompleted_leaves_them_as_they_were(
     child = create_task_record(
         client, owner, "Child", parent_id=root["id"], status="waiting"
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = complete_task_body(
         db, caller, task_id=root["id"], subtasks=SubtaskCompletion.LEAVE_UNCOMPLETED
@@ -188,10 +181,9 @@ def test_closing_an_already_done_task_changes_nothing_and_says_so(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
     complete_task_body(db, caller, task_id=task["id"])
 
     result = complete_task_body(db, caller, task_id=task["id"])
@@ -207,10 +199,9 @@ def test_the_subtasks_answer_is_refused_on_a_call_that_closes_nothing(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
     complete_task_body(db, caller, task_id=task["id"])
 
     message = refusal_message(
@@ -234,10 +225,9 @@ def test_closing_a_recurring_occurrence_reports_the_next_ones_id_and_due_date(
     project_id = create_project(client, owner)
     due = date(2026, 3, 2)
     task = create_recurring_task(client, owner, due, project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = complete_task_body(db, caller, task_id=task["id"])
 
@@ -258,10 +248,9 @@ def test_the_next_due_date_is_counted_from_the_schedule_not_the_closing_moment(
     project_id = create_project(client, owner)
     due = date.today() - timedelta(days=17)
     task = create_recurring_task(client, owner, due, project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = complete_task_body(db, caller, task_id=task["id"])
 
@@ -279,10 +268,9 @@ def test_closing_an_occurrence_leaves_exactly_one_open_occurrence(
     task = create_recurring_task(
         client, owner, date(2026, 3, 2), project_id=project_id, title="Water the plants"
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     complete_task_body(db, caller, task_id=task["id"])
 
@@ -303,14 +291,14 @@ def test_a_comment_is_recorded_as_the_bot_users_in_the_same_call(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
+    _, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[project_id],
         permissions={**COMPLETE_ONLY, "add_comments": True},
         name="Closer bot",
     )
-    caller = caller_for(db, headers)
 
     result = complete_task_body(
         db, caller, task_id=task["id"], comment="Shipped and verified."
@@ -328,10 +316,9 @@ def test_a_comment_without_the_grant_is_refused_by_name_before_anything_closes(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         complete_task_body, db, caller, task_id=task["id"], comment="Done."
@@ -352,8 +339,7 @@ def test_without_update_tasks_permission_is_refused_by_name(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(client, owner, project_ids=[project_id], permissions={})
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id], permissions={})
 
     message = refusal_message(complete_task_body, db, caller, task_id=task["id"])
     assert "permission_not_granted" in message
@@ -365,10 +351,9 @@ def test_outside_scope_is_refused_by_name(client: TestClient, db: Session) -> No
     inside = create_project(client, owner, "Inside")
     outside = create_project(client, owner, "Outside")
     task = create_task_record(client, owner, "T", project_id=outside)
-    headers = bot_headers(
-        client, owner, project_ids=[inside], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[inside], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(complete_task_body, db, caller, task_id=task["id"])
     assert "outside_scope" in message
@@ -379,10 +364,9 @@ def test_the_archive_refuses_a_close(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Shelved")
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMPLETE_ONLY
     )
-    caller = caller_for(db, headers)
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
 

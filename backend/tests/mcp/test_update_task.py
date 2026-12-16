@@ -38,7 +38,7 @@ from tests.utils.accounts import (
 )
 from tests.utils.mcp import ToolError as ProtocolToolError
 from tests.utils.mcp import bot_headers, call_tool
-from tests.utils.mcp_body import caller_for, refusal_message
+from tests.utils.mcp_body import bot_caller, caller_for, refusal_message
 
 API = settings.API_V1_STR
 TODAY = date.today().isoformat()
@@ -67,10 +67,9 @@ def test_updates_several_fields_leaving_the_rest_alone(
     task = create_task_record(
         client, owner, "Draft", project_id=work, priority="P3", description="Notes"
     )
-    headers = bot_headers(
-        client, owner, project_ids=[work, personal], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[work, personal], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(
         db,
@@ -98,10 +97,9 @@ def test_description_can_be_set_on_its_own(client: TestClient, db: Session) -> N
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(
         db, caller, task_id=task["id"], description="What it's for"
@@ -114,10 +112,9 @@ def test_a_short_id_prefix_resolves(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=task["id"][:8], title="Renamed")
     assert result["id"] == task["id"]
@@ -133,13 +130,13 @@ def test_tags_replace_wholesale(client: TestClient, db: Session) -> None:
     task = create_task_record(
         client, owner, "T", project_id=project_id, tags=["old", "keep"]
     )
-    headers = bot_headers(
+    _, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[project_id],
         permissions={**UPDATE_ONLY, "create_tags": True},
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=task["id"], tags=["new"])
     assert result["tags"] == ["new"]
@@ -151,10 +148,9 @@ def test_sending_an_empty_tags_list_clears_every_tag(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id, tags=["old"])
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=task["id"], tags=[])
     assert result["tags"] == []
@@ -167,10 +163,9 @@ def test_a_new_tag_name_needs_the_grant_and_names_the_new_ones(
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
     client.post(f"{API}/tags/", headers=owner, json={"name": "urgent"})
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body, db, caller, task_id=task["id"], tags=["urgent", "brand-new"]
@@ -199,10 +194,9 @@ def test_clear_empties_description_due_date_and_priority(
         priority="P2",
         assignee_id=owner_id,
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(
         db,
@@ -224,10 +218,9 @@ def test_clearing_the_assignee_is_refused(client: TestClient, db: Session) -> No
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body,
@@ -274,10 +267,9 @@ def test_sending_a_value_and_clearing_the_same_field_is_refused(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body,
@@ -325,10 +317,9 @@ def test_moving_to_done_is_refused_pointing_to_complete_task(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body, db, caller, task_id=task["id"], status=TaskStatus.DONE
@@ -343,10 +334,9 @@ def test_moving_between_open_statuses_leaves_subtasks_alone(
     project_id = create_project(client, owner)
     root = create_task_record(client, owner, "Root", project_id=project_id)
     sub = create_task_record(client, owner, "Sub", parent_id=root["id"])
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=root["id"], status=TaskStatus.WAITING)
     assert result["status"] == "waiting"
@@ -362,10 +352,9 @@ def test_moving_an_open_occurrences_due_date_needs_a_scope(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_recurring_task(client, owner, date(2026, 3, 2), project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body, db, caller, task_id=task["id"], due_date="2026-03-04"
@@ -379,10 +368,9 @@ def test_a_due_date_scope_moves_a_recurring_occurrence(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_recurring_task(client, owner, date(2026, 3, 2), project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(
         db,
@@ -402,10 +390,9 @@ def test_a_due_date_scope_on_a_task_that_does_not_recur_is_refused(
     task = create_task_record(
         client, owner, "T", project_id=project_id, due_date="2026-03-02"
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body,
@@ -427,10 +414,9 @@ def test_reopening_an_earlier_occurrence_is_refused_naming_the_latest(
     task = create_recurring_task(client, owner, date(2026, 3, 2), project_id=project_id)
     r = _patch(client, owner, task["id"], status="done")
     assert r.status_code == 200, r.text
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body, db, caller, task_id=task["id"], status=TaskStatus.TODO
@@ -450,10 +436,9 @@ def test_recurrence_starts_a_series_on_an_existing_task(
     task = create_task_record(
         client, owner, "T", project_id=project_id, due_date="2026-03-02"
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(
         db,
@@ -468,10 +453,9 @@ def test_recurrence_changes_an_existing_series(client: TestClient, db: Session) 
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_recurring_task(client, owner, date(2026, 3, 2), project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(
         db,
@@ -488,10 +472,9 @@ def test_clear_recurrence_stops_the_series(client: TestClient, db: Session) -> N
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_recurring_task(client, owner, date(2026, 3, 2), project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=task["id"], clear=["recurrence"])
     assert result["recurrence"] is None
@@ -506,10 +489,9 @@ def test_a_call_that_leaves_the_recurrence_alone_reports_the_one_it_has(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_recurring_task(client, owner, date(2026, 3, 2), project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=task["id"], title="Renamed")
     assert result["recurrence"] == {"frequency": "weekly", "interval_days": None}
@@ -521,10 +503,9 @@ def test_sending_recurrence_and_clearing_it_at_once_is_refused(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_recurring_task(client, owner, date(2026, 3, 2), project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body,
@@ -544,10 +525,9 @@ def test_starting_a_recurrence_without_a_due_date_is_refused(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body,
@@ -568,10 +548,9 @@ def test_a_subtask_cannot_be_given_a_recurrence_through_update(
     sub = create_task_record(
         client, owner, "Sub", parent_id=root["id"], due_date="2026-03-02"
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body,
@@ -590,10 +569,9 @@ def test_changing_a_recurrence_is_refused_once_the_task_is_done(
     project_id = create_project(client, owner)
     task = create_recurring_task(client, owner, date(2026, 3, 2), project_id=project_id)
     assert _patch(client, owner, task["id"], status="done").status_code == 200
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body,
@@ -615,10 +593,9 @@ def test_a_task_is_moved_to_another_project_by_name(
     work = create_project(client, owner, "Work")
     personal = create_project(client, owner, "Personal")
     task = create_task_record(client, owner, "T", project_id=work)
-    headers = bot_headers(
-        client, owner, project_ids=[work, personal], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[work, personal], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=task["id"], project="Personal")
     assert result["project_id"] == personal
@@ -632,10 +609,9 @@ def test_a_subtask_cannot_be_moved_between_projects(
     personal = create_project(client, owner, "Personal")
     root = create_task_record(client, owner, "Root", project_id=work)
     sub = create_task_record(client, owner, "Sub", parent_id=root["id"])
-    headers = bot_headers(
-        client, owner, project_ids=[work, personal], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[work, personal], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body, db, caller, task_id=sub["id"], project="Personal"
@@ -650,8 +626,9 @@ def test_moving_into_a_project_outside_scope_is_refused_by_name(
     work = create_project(client, owner, "Work")
     outside = create_project(client, owner, "Outside")
     task = create_task_record(client, owner, "T", project_id=work)
-    headers = bot_headers(client, owner, project_ids=[work], permissions=UPDATE_ONLY)
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[work], permissions=UPDATE_ONLY
+    )
 
     message = refusal_message(
         update_task_body, db, caller, task_id=task["id"], project=outside
@@ -667,8 +644,9 @@ def test_a_task_whose_own_project_is_outside_scope_cannot_be_moved_out_of_it(
     outside = create_project(client, owner, "Outside")
     inside = create_project(client, owner, "Inside")
     task = create_task_record(client, owner, "T", project_id=outside)
-    headers = bot_headers(client, owner, project_ids=[inside], permissions=UPDATE_ONLY)
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[inside], permissions=UPDATE_ONLY
+    )
 
     message = refusal_message(
         update_task_body, db, caller, task_id=task["id"], project=inside
@@ -688,10 +666,14 @@ def test_assignee_self_names_the_connecting_bot(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY, name="Agent"
+    _, caller = bot_caller(
+        client,
+        db,
+        owner,
+        project_ids=[project_id],
+        permissions=UPDATE_ONLY,
+        name="Agent",
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=task["id"], assignee="self")
     assert result["assignee_bot_user"]["name"] == "Agent"
@@ -702,10 +684,9 @@ def test_assignee_owner_names_the_human_owner(client: TestClient, db: Session) -
     project_id = create_project(client, owner)
     owner_id = my_id(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=task["id"], assignee="owner")
     assert result["assignee_id"] == owner_id
@@ -725,10 +706,9 @@ def test_a_deleted_bot_user_keeps_what_it_has_but_takes_no_new_task(
     )
     r = client.delete(f"{API}/bot-users/{retired['id']}", headers=owner)
     assert r.status_code == 200, r.text
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body, db, caller, task_id=task["id"], assignee=retired["id"]
@@ -752,10 +732,14 @@ def test_the_reporter_is_never_changed_by_update_task(
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
     reporter_id_before = task["reporter_id"]
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY, name="Agent"
+    _, caller = bot_caller(
+        client,
+        db,
+        owner,
+        project_ids=[project_id],
+        permissions=UPDATE_ONLY,
+        name="Agent",
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(
         db, caller, task_id=task["id"], assignee="owner", status=TaskStatus.REVIEW
@@ -775,14 +759,14 @@ def test_a_hand_over_leaves_the_task_in_review_on_the_owner_and_shows_it(
     task = create_task_record(
         client, owner, "T", project_id=project_id, status="in_progress"
     )
-    headers = bot_headers(
+    headers, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[project_id],
         permissions={**UPDATE_ONLY, "add_comments": True},
         name="Agent",
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(
         db, caller, task_id=task["id"], status=TaskStatus.REVIEW, assignee="owner"
@@ -815,14 +799,14 @@ def test_entering_review_alone_does_not_move_the_task_onto_the_owner(
         status="in_progress",
         assignee_id=target["id"],
     )
-    headers = bot_headers(
+    _, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[project_id],
         permissions=UPDATE_ONLY,
         name="Reviewer bot",
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=task["id"], status=TaskStatus.REVIEW)
     assert result["status"] == "review"
@@ -838,8 +822,7 @@ def test_without_update_tasks_permission_is_refused_by_name(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(client, owner, project_ids=[project_id], permissions={})
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id], permissions={})
 
     message = refusal_message(
         update_task_body, db, caller, task_id=task["id"], title="New"
@@ -852,10 +835,9 @@ def test_the_archive_refuses_an_update(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Shelved")
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
 
@@ -876,10 +858,9 @@ def test_scheduled_date_is_set_leaving_the_due_date_alone(
     task = create_task_record(
         client, owner, "T", project_id=project_id, due_date="2026-03-02"
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=task["id"], scheduled_date="today")
 
@@ -900,10 +881,9 @@ def test_moving_the_due_date_leaves_the_scheduled_date_alone(
         due_date="2026-03-02",
         scheduled_date="2026-03-01",
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=task["id"], due_date="2026-03-09")
 
@@ -917,10 +897,9 @@ def test_a_recurring_occurrences_scheduled_date_moves_without_a_scope(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_recurring_task(client, owner, date(2026, 3, 2), project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(
         db, caller, task_id=task["id"], scheduled_date="2026-03-01"
@@ -944,10 +923,9 @@ def test_clear_empties_the_scheduled_date_alone(
         due_date="2026-03-02",
         scheduled_date="2026-03-01",
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = update_task_body(db, caller, task_id=task["id"], clear=["scheduled_date"])
 
@@ -963,10 +941,9 @@ def test_sending_a_scheduled_date_and_clearing_it_at_once_is_refused(
     task = create_task_record(
         client, owner, "T", project_id=project_id, scheduled_date="2026-03-01"
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=UPDATE_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=UPDATE_ONLY
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         update_task_body,

@@ -29,8 +29,7 @@ from tests.utils.accounts import (
     create_user_headers,
     my_id,
 )
-from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import bot_caller
 
 API = settings.API_V1_STR
 
@@ -102,10 +101,9 @@ def test_search_activity_answers_over_pre_statuses_rows(
     project_id = create_project(client, owner, "Errands")
     task = create_task_record(client, owner, "Call the bank", project_id=project_id)
     task_id = uuid.UUID(task["id"])
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
 
     _insert(
         db,
@@ -136,10 +134,9 @@ def test_old_assignee_removed_entries_still_read(
     owner_id = uuid.UUID(my_id(client, owner))
     project_id = create_project(client, owner, "Errands")
     task = create_task_record(client, owner, "Call the bank", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
 
     _insert(
         db,

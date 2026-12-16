@@ -42,8 +42,7 @@ from tests.utils.accounts import (
     create_user_headers,
     my_id,
 )
-from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import bot_caller
 
 API = settings.API_V1_STR
 
@@ -82,10 +81,9 @@ def test_undecodable_entries_keep_their_own_kind_in_both_readers(
             "id"
         ]
     )
-    headers = bot_headers(
-        client, owner, project_ids=[str(project_id)], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[str(project_id)], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     tag_id, comment_id, attachment_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     # Each `details` misses a field its action requires. The comment and
     # attachment rows still name their task, so a bot user scoped to its
@@ -163,10 +161,9 @@ def test_an_unresolvable_bot_actor_reads_as_a_deleted_bot_user(
         permissions=ALL_PERMISSIONS,
         name="Closer",
     )
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     _insert(
         db,
         owner_id,

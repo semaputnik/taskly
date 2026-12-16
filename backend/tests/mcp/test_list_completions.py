@@ -46,8 +46,7 @@ from tests.utils.accounts import (
     token_headers,
 )
 from tests.utils.counting import counting
-from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for, refusal_message
+from tests.utils.mcp_body import bot_caller, refusal_message
 
 API = settings.API_V1_STR
 TODAY = date.today()
@@ -121,13 +120,13 @@ def _rows(result: dict[str, Any]) -> list[dict[str, Any]]:
 def test_without_the_grant_is_refused_by_name(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
+    _, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[project_id],
         permissions={**ALL_PERMISSIONS, "read_activity": False},
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         list_completions_body, db, caller, since=SINCE, until=UNTIL
@@ -141,10 +140,9 @@ def test_a_single_completion_row_with_known_lead_time(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Work")
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(
         client,
         owner,
@@ -183,10 +181,9 @@ def test_a_batch_completion_produces_a_row_per_task(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     first = create_task_record(client, owner, "First", project_id=project_id)
     second = create_task_record(client, owner, "Second", project_id=project_id)
     third = create_task_record(client, owner, "Third", project_id=project_id)
@@ -220,10 +217,9 @@ def test_a_pre_statuses_batch_completion_produces_a_row_per_task(
     owner = create_user_headers(client, db)
     owner_id = uuid.UUID(my_id(client, owner))
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     first = create_task_record(client, owner, "First", project_id=project_id)
     second = create_task_record(client, owner, "Second", project_id=project_id)
     for completed, when in ((True, _at(2)), (False, _at(1))):
@@ -256,10 +252,9 @@ def test_a_reopened_and_reclosed_task_is_two_completions_of_one_task(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(client, owner, "Flaky", project_id=project_id)
 
     _complete(client, owner, task["id"])
@@ -284,10 +279,9 @@ def test_a_deleted_task_keeps_its_row_marked_deleted_with_no_current_fields(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Work")
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(
         client,
         owner,
@@ -325,10 +319,9 @@ def test_a_batch_closed_task_later_deleted_falls_back_to_untitled(
     """
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(client, owner, "Batched then gone", project_id=project_id)
     r = client.post(
         f"{API}/tasks/bulk",
@@ -350,10 +343,9 @@ def test_each_occurrence_of_a_series_is_its_own_completion(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     first = create_recurring_task(client, owner, TODAY, project_id=project_id)
     _complete(client, owner, first["id"])
     _backdate_completion(db, first["id"], _at(5))
@@ -383,10 +375,9 @@ def test_narrowing_by_project(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     work = create_project(client, owner, "Work")
     home = create_project(client, owner, "Home")
-    headers = bot_headers(
-        client, owner, project_ids=[work, home], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[work, home], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     in_work = create_task_record(client, owner, "In Work", project_id=work)
     in_home = create_task_record(client, owner, "In Home", project_id=home)
     _complete(client, owner, in_work["id"])
@@ -411,14 +402,14 @@ def test_narrowing_by_actor(client: TestClient, db: Session) -> None:
         name="Sibling",
     )
     sibling_headers = token_headers(client, owner, sibling["id"])
-    headers = bot_headers(
+    _, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[project_id],
         permissions=ALL_PERMISSIONS,
         name="Reader",
     )
-    caller = caller_for(db, headers)
     by_owner = create_task_record(client, owner, "By owner", project_id=project_id)
     by_sibling = create_task_record(
         client, sibling_headers, "By sibling", project_id=project_id
@@ -439,10 +430,9 @@ def test_narrowing_by_actor(client: TestClient, db: Session) -> None:
 def test_narrowing_by_tag(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     tagged = create_task_record(
         client, owner, "Tagged", project_id=project_id, tags=["urgent"]
     )
@@ -463,10 +453,9 @@ def test_summary_splits_add_up_to_total_and_median_is_the_middle_value(
     owner = create_user_headers(client, db)
     work = create_project(client, owner, "Work")
     home = create_project(client, owner, "Home")
-    headers = bot_headers(
-        client, owner, project_ids=[work, home], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[work, home], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     two_days = create_task_record(client, owner, "Two days", project_id=work)
     four_days = create_task_record(client, owner, "Four days", project_id=work)
     six_days = create_task_record(client, owner, "Six days", project_id=home)
@@ -493,10 +482,9 @@ def test_truncated_names_a_filter_to_narrow_with(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     for i in range(3):
         task = create_task_record(client, owner, f"Task {i}", project_id=project_id)
         _complete(client, owner, task["id"])
@@ -517,10 +505,9 @@ def test_a_completion_outside_the_bot_users_scope_is_never_counted(
     owner = create_user_headers(client, db)
     in_scope = create_project(client, owner, "In scope")
     outside = create_project(client, owner, "Elsewhere")
-    headers = bot_headers(
-        client, owner, project_ids=[in_scope], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[in_scope], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     reachable = create_task_record(client, owner, "Reachable", project_id=in_scope)
     unreachable = create_task_record(client, owner, "Unreachable", project_id=outside)
     _complete(client, owner, reachable["id"])
@@ -540,10 +527,9 @@ def test_project_outside_scope_is_refused_the_way_the_api_refuses_it(
     owner = create_user_headers(client, db)
     in_scope = create_project(client, owner, "In scope")
     outside = create_project(client, owner, "Elsewhere")
-    headers = bot_headers(
-        client, owner, project_ids=[in_scope], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[in_scope], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         list_completions_body, db, caller, since=SINCE, until=UNTIL, project=outside
@@ -564,10 +550,9 @@ def test_missing_and_out_of_scope_project_give_the_identical_refusal(
     owner = create_user_headers(client, db)
     in_scope = create_project(client, owner, "In scope")
     outside = create_project(client, owner, "Elsewhere")
-    headers = bot_headers(
-        client, owner, project_ids=[in_scope], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[in_scope], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
 
     outside_message = refusal_message(
         list_completions_body, db, caller, since=SINCE, until=UNTIL, project=outside
@@ -602,10 +587,9 @@ def test_statements_do_not_duplicate_the_ancestry_walk_or_the_count(
     """
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Work")
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(client, owner, "Write the report", project_id=project_id)
     r = client.post(
         f"{API}/tasks/{task['id']}/comments/", headers=owner, json={"body": "Note"}

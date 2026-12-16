@@ -20,7 +20,7 @@ from tests.utils.accounts import (
 )
 from tests.utils.mcp import ToolError as ProtocolToolError
 from tests.utils.mcp import bot_headers, call_tool
-from tests.utils.mcp_body import caller_for, refusal_message
+from tests.utils.mcp_body import bot_caller, refusal_message
 
 API = settings.API_V1_STR
 
@@ -37,14 +37,14 @@ def test_a_comment_is_recorded_as_the_bot_users_and_returned(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
+    _, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[project_id],
         permissions=COMMENT_ONLY,
         name="Notetaker",
     )
-    caller = caller_for(db, headers)
 
     result = comment_task_body(
         db, caller, task_id=task["id"], body="Looked into this; nothing broke."
@@ -64,10 +64,9 @@ def test_a_short_id_prefix_resolves(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMMENT_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMMENT_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = comment_task_body(db, caller, task_id=task["id"][:8], body="Noted.")
     assert result["body"] == "Noted."
@@ -123,10 +122,9 @@ def test_commenting_needs_no_update_permission(client: TestClient, db: Session) 
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMMENT_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMMENT_ONLY
     )
-    caller = caller_for(db, headers)
 
     result = comment_task_body(db, caller, task_id=task["id"], body="Still fine.")
     assert result["body"] == "Still fine."
@@ -138,13 +136,9 @@ def test_without_add_comments_permission_is_refused_by_name(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client,
-        owner,
-        project_ids=[project_id],
-        permissions={"update_tasks": True},
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions={"update_tasks": True}
     )
-    caller = caller_for(db, headers)
 
     message = refusal_message(
         comment_task_body, db, caller, task_id=task["id"], body="No."
@@ -161,8 +155,9 @@ def test_outside_scope_is_refused_by_name(client: TestClient, db: Session) -> No
     inside = create_project(client, owner, "Inside")
     outside = create_project(client, owner, "Outside")
     task = create_task_record(client, owner, "T", project_id=outside)
-    headers = bot_headers(client, owner, project_ids=[inside], permissions=COMMENT_ONLY)
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[inside], permissions=COMMENT_ONLY
+    )
 
     message = refusal_message(
         comment_task_body, db, caller, task_id=task["id"], body="No."
@@ -175,10 +170,9 @@ def test_the_archive_refuses_a_comment(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Shelved")
     task = create_task_record(client, owner, "T", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=COMMENT_ONLY
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=COMMENT_ONLY
     )
-    caller = caller_for(db, headers)
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
 

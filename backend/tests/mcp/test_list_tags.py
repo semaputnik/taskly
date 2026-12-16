@@ -16,8 +16,7 @@ from tests.utils.accounts import (
     create_task_record,
     create_user_headers,
 )
-from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import bot_caller
 
 
 def test_lists_tags_with_task_counts(client: TestClient, db: Session) -> None:
@@ -26,8 +25,7 @@ def test_lists_tags_with_task_counts(client: TestClient, db: Session) -> None:
     create_task_record(client, owner, "One", project_id=project_id, tags=["ci"])
     create_task_record(client, owner, "Two", project_id=project_id, tags=["ci"])
     create_task_record(client, owner, "Three", project_id=project_id, tags=["docs"])
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     result = list_tags_body(db, caller, q=None, limit=50)
     by_name = {tag["name"]: tag for tag in result["tags"]}
@@ -43,8 +41,7 @@ def test_narrows_by_a_substring_anywhere_in_the_name(
     project_id = create_project(client, owner)
     create_task_record(client, owner, "One", project_id=project_id, tags=["continuous"])
     create_task_record(client, owner, "Two", project_id=project_id, tags=["docs"])
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     # "tinu" is in the middle of "continuous", never at its start: a prefix
     # match (the REST route's own `q`) would miss it, a substring match finds
@@ -60,8 +57,7 @@ def test_limit_truncates_and_names_q_to_narrow_with(
     project_id = create_project(client, owner)
     for name in ["alpha", "beta", "gamma"]:
         create_task_record(client, owner, name, project_id=project_id, tags=[name])
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     result = list_tags_body(db, caller, q=None, limit=2)
     assert result["count"] == 3
@@ -76,8 +72,7 @@ def test_a_complete_result_is_not_marked_truncated(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     create_task_record(client, owner, "One", project_id=project_id, tags=["ci"])
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     result = list_tags_body(db, caller, q=None, limit=50)
     assert result["count"] == 1
@@ -92,8 +87,7 @@ def test_not_narrowed_by_the_bot_users_own_scope(
     outside = create_project(client, owner, name="Outside")
     create_task_record(client, owner, "In scope task", project_id=in_scope, tags=["a"])
     create_task_record(client, owner, "Outside task", project_id=outside, tags=["b"])
-    headers = bot_headers(client, owner, project_ids=[in_scope])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[in_scope])
 
     result = list_tags_body(db, caller, q=None, limit=50)
     assert {tag["name"] for tag in result["tags"]} == {"a", "b"}
@@ -103,8 +97,7 @@ def test_archived_tasks_are_counted_apart(client: TestClient, db: Session) -> No
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, name="Shelved")
     create_task_record(client, owner, "Task", project_id=project_id, tags=["ci"])
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
@@ -124,8 +117,7 @@ def test_no_permission_is_needed_to_read_tags(client: TestClient, db: Session) -
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     create_task_record(client, owner, "Task", project_id=project_id, tags=["ci"])
-    headers = bot_headers(client, owner, project_ids=[], permissions={})
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[], permissions={})
 
     result = list_tags_body(db, caller, q=None, limit=50)
     assert [tag["name"] for tag in result["tags"]] == ["ci"]

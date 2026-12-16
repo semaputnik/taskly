@@ -23,8 +23,7 @@ from tests.utils.accounts import (
     my_id,
     token_headers,
 )
-from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for, refusal_message
+from tests.utils.mcp_body import bot_caller, caller_for, refusal_message
 
 API = settings.API_V1_STR
 DUE_DATE = date.today().isoformat()
@@ -68,8 +67,7 @@ def test_get_task_answers_the_full_record(client: TestClient, db: Session) -> No
         scheduled_date="2026-03-01",
         tags=["ci"],
     )
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     result = get_task_body(db, caller, task_id=task["id"])
 
@@ -93,8 +91,7 @@ def test_get_task_accepts_the_short_id_prefix(client: TestClient, db: Session) -
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "Root", project_id=project_id)
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     short_id = task["id"].replace("-", "")[:8]
     result = get_task_body(db, caller, task_id=short_id)
@@ -108,8 +105,7 @@ def test_a_subtask_reports_its_root_tasks_project(
     project_id = create_project(client, owner, name="Work")
     root = create_task_record(client, owner, "Root", project_id=project_id)
     sub = create_task_record(client, owner, "Sub", parent_id=root["id"])
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     result = get_task_body(db, caller, task_id=sub["id"])
     assert result["project_id"] == project_id
@@ -121,10 +117,9 @@ def test_a_bot_users_handover_to_review_is_reported(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, name="Work")
     task = create_task_record(client, owner, "Handed over", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    headers, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     owner_id = my_id(client, owner)
 
     r = client.patch(
@@ -156,8 +151,7 @@ def test_include_subtasks_lists_direct_subtasks_as_compact_lines(
         f"{API}/tasks/{sub_two['id']}", headers=owner, json={"status": "done"}
     )
     assert r.status_code == 200, r.text
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     result = get_task_body(db, caller, task_id=root["id"], include_subtasks=True)
     subtasks = {row["title"]: row for row in result["subtasks"]}
@@ -178,8 +172,7 @@ def test_without_include_subtasks_no_subtasks_key_is_present(
     project_id = create_project(client, owner)
     root = create_task_record(client, owner, "Root", project_id=project_id)
     create_task_record(client, owner, "Sub", parent_id=root["id"])
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     result = get_task_body(db, caller, task_id=root["id"])
     assert "subtasks" not in result
@@ -195,14 +188,14 @@ def test_include_comments_lists_authors_and_moments(
     project_id = create_project(client, owner, name="Work")
     task = create_task_record(client, owner, "Task", project_id=project_id)
     _add_comment(client, owner, task["id"], "From the owner")
-    headers = bot_headers(
+    headers, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[project_id],
         permissions=ALL_PERMISSIONS,
         name="Agent",
     )
-    caller = caller_for(db, headers)
     _add_comment(client, headers, task["id"], "From the bot")
 
     result = get_task_body(db, caller, task_id=task["id"], include_comments=True)
@@ -223,8 +216,7 @@ def test_include_attachments_lists_names_and_sizes_never_bytes(
     project_id = create_project(client, owner)
     task = create_task_record(client, owner, "Task", project_id=project_id)
     _upload(client, owner, task["id"], filename="notes.txt", content=b"hello world")
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     result = get_task_body(db, caller, task_id=task["id"], include_attachments=True)
     [attachment] = result["attachments"]
@@ -258,8 +250,7 @@ def test_a_task_outside_scope_is_refused_by_name(
     in_scope = create_project(client, owner, name="In scope")
     outside = create_project(client, owner, name="Outside")
     task = create_task_record(client, owner, "Task", project_id=outside)
-    headers = bot_headers(client, owner, project_ids=[in_scope])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[in_scope])
 
     message = refusal_message(get_task_body, db, caller, task_id=task["id"])
     assert "outside_scope" in message
@@ -270,8 +261,7 @@ def test_a_task_in_the_archive_is_refused(client: TestClient, db: Session) -> No
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, name="Shelved")
     task = create_task_record(client, owner, "Task", project_id=project_id)
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
@@ -283,8 +273,7 @@ def test_a_task_in_the_archive_is_refused(client: TestClient, db: Session) -> No
 def test_a_task_not_there_at_all_is_refused(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(client, owner, project_ids=[project_id])
-    caller = caller_for(db, headers)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
 
     message = refusal_message(
         get_task_body, db, caller, task_id="00000000-0000-0000-0000-000000000000"
