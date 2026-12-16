@@ -38,7 +38,6 @@ from app import tasks
 from app.api.deps import Caller
 from app.mcp.conventions import (
     open_caller,
-    refusal,
     refuse,
     resolve_assignee,
     resolve_date,
@@ -55,7 +54,6 @@ from app.models import (
     TaskUpdate,
 )
 from app.read_models import task_publics
-from app.refusals import Refusal
 
 # What `clear` may name: every field a task can be emptied of, plus
 # `recurrence`, whose "empty" is not a blank value but the series stopping —
@@ -240,48 +238,45 @@ def update_task_body(
             "belongs.",
         )
 
-    try:
-        resolved_id = resolve_task_id(session, caller, task_id)
-        fields: dict[str, Any] = {}
-        if title is not None:
-            fields["title"] = title
-        if description is not None:
-            fields["description"] = description
-        elif "description" in cleared:
-            fields["description"] = None
-        if due_date is not None:
-            fields["due_date"] = resolve_date(due_date)
-        elif "due_date" in cleared:
-            fields["due_date"] = None
-        if scheduled_date is not None:
-            fields["scheduled_date"] = resolve_date(scheduled_date)
-        elif "scheduled_date" in cleared:
-            fields["scheduled_date"] = None
-        if priority is not None:
-            fields["priority"] = priority
-        elif "priority" in cleared:
-            fields["priority"] = None
-        if project is not None:
-            fields["project_id"] = resolve_project_id(session, caller, project)
-        if assignee is not None:
-            fields["assignee_id"] = resolve_assignee(caller, assignee)
-        if status is not None:
-            fields["status"] = status
-        if tags is not None:
-            fields["tags"] = tags
-        if recurrence is not None:
-            fields["recurrence"] = recurrence
-        elif "recurrence" in cleared:
-            fields["recurrence"] = None
-        if due_date_scope is not None:
-            fields["due_date_scope"] = due_date_scope
+    resolved_id = resolve_task_id(session, caller, task_id)
+    fields: dict[str, Any] = {}
+    if title is not None:
+        fields["title"] = title
+    if description is not None:
+        fields["description"] = description
+    elif "description" in cleared:
+        fields["description"] = None
+    if due_date is not None:
+        fields["due_date"] = resolve_date(due_date)
+    elif "due_date" in cleared:
+        fields["due_date"] = None
+    if scheduled_date is not None:
+        fields["scheduled_date"] = resolve_date(scheduled_date)
+    elif "scheduled_date" in cleared:
+        fields["scheduled_date"] = None
+    if priority is not None:
+        fields["priority"] = priority
+    elif "priority" in cleared:
+        fields["priority"] = None
+    if project is not None:
+        fields["project_id"] = resolve_project_id(session, caller, project)
+    if assignee is not None:
+        fields["assignee_id"] = resolve_assignee(caller, assignee)
+    if status is not None:
+        fields["status"] = status
+    if tags is not None:
+        fields["tags"] = tags
+    if recurrence is not None:
+        fields["recurrence"] = recurrence
+    elif "recurrence" in cleared:
+        fields["recurrence"] = None
+    if due_date_scope is not None:
+        fields["due_date_scope"] = due_date_scope
 
-        task_in = TaskUpdate(**fields)
-        result = tasks.update(
-            session=session, caller=caller, task_id=resolved_id, task_in=task_in
-        )
-    except Refusal as exc:
-        raise refusal(exc) from exc
+    task_in = TaskUpdate(**fields)
+    result = tasks.update(
+        session=session, caller=caller, task_id=resolved_id, task_in=task_in
+    )
 
     # `status: done` is refused above, before the operation is ever called,
     # so `update` never delegates to `complete` on this path.

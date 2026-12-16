@@ -21,14 +21,12 @@ from app.api.deps import Caller
 from app.mcp.conventions import (
     actor_label,
     open_caller,
-    refusal,
     render_task_rows,
     resolve_task_id,
 )
 from app.mcp.server import mcp_server
 from app.models import Comment, TaskQuery
 from app.read_models import task_publics
-from app.refusals import Refusal
 
 
 @mcp_server.tool(
@@ -80,11 +78,8 @@ def get_task_body(
     include_attachments: bool = False,
 ) -> dict[str, Any]:
     """`get_task`'s own body (#302): callable directly, with any session and any `Caller`, with no protocol in between."""
-    try:
-        resolved_id = resolve_task_id(session, caller, task_id)
-        resolved = access.get_task(session, caller, resolved_id, TaskAction.READ)
-    except Refusal as exc:
-        raise refusal(exc) from exc
+    resolved_id = resolve_task_id(session, caller, task_id)
+    resolved = access.get_task(session, caller, resolved_id, TaskAction.READ)
 
     [public] = task_publics(
         session, [resolved.task], projects={resolved.task.id: resolved.project.id}

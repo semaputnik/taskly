@@ -20,10 +20,9 @@ from sqlmodel import Session
 
 from app import comments
 from app.api.deps import Caller
-from app.mcp.conventions import open_caller, refusal, resolve_task_id
+from app.mcp.conventions import open_caller, resolve_task_id
 from app.mcp.server import mcp_server
 from app.models import BotUserRef, CommentBody, CommentCreate, CommentPublic
-from app.refusals import Refusal
 
 
 @mcp_server.tool()
@@ -56,13 +55,10 @@ def comment_task_body(
     session: Session, caller: Caller, *, task_id: str, body: CommentBody
 ) -> dict[str, Any]:
     """`comment_task`'s own body (#302): callable directly, with any session and any `Caller`, with no protocol in between."""
-    try:
-        resolved_id = resolve_task_id(session, caller, task_id)
-        comment_row = comments.comment(
-            session, caller, resolved_id, CommentCreate(body=body)
-        )
-    except Refusal as exc:
-        raise refusal(exc) from exc
+    resolved_id = resolve_task_id(session, caller, task_id)
+    comment_row = comments.comment(
+        session, caller, resolved_id, CommentCreate(body=body)
+    )
 
     # The author is always this call's own bot user — an MCP caller is
     # always a bot (ADR-0012) — already loaded on `caller`, so there is no

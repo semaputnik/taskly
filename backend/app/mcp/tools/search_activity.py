@@ -85,7 +85,6 @@ from app.mcp.conventions import (
     list_result,
     narrow_hint,
     open_caller,
-    refusal,
     resolve_actor,
     resolve_project_id,
     resolve_task_id,
@@ -101,7 +100,6 @@ from app.models import (
     ActivityOrder,
     TaskStatus,
 )
-from app.refusals import Refusal
 
 # How a status reads in a sentence, the backend's own copy of the web UI's
 # `STATUS_LABELS` (`frontend/src/components/Tasks/statuses.tsx`) — this tool
@@ -221,42 +219,37 @@ def search_activity_body(
     offset: int = 0,
 ) -> dict[str, Any]:
     """`search_activity`'s own body (#302): callable directly, with any session and any `Caller`, with no protocol in between."""
-    try:
-        resolved_task_id = (
-            resolve_task_id(session, caller, task_id) if task_id is not None else None
-        )
-        resolved_project_id = (
-            resolve_project_id(session, caller, project)
-            if project is not None
-            else None
-        )
-        actor_bot_user_id, by_bots, by_user = (
-            resolve_actor(session, caller, actor)
-            if actor is not None
-            else (None, False, False)
-        )
-        since_at = since_datetime(since) if since is not None else None
-        until_at = until_datetime(until) if until is not None else None
+    resolved_task_id = (
+        resolve_task_id(session, caller, task_id) if task_id is not None else None
+    )
+    resolved_project_id = (
+        resolve_project_id(session, caller, project) if project is not None else None
+    )
+    actor_bot_user_id, by_bots, by_user = (
+        resolve_actor(session, caller, actor)
+        if actor is not None
+        else (None, False, False)
+    )
+    since_at = since_datetime(since) if since is not None else None
+    until_at = until_datetime(until) if until is not None else None
 
-        page = read_activity(
-            session,
-            caller,
-            ActivityNarrowing(
-                kind=kind,
-                task_id=resolved_task_id,
-                project_id=resolved_project_id,
-                actor_bot_user_id=actor_bot_user_id,
-                by_bots=by_bots,
-                by_user=by_user,
-                since=since_at,
-                until=until_at,
-                order=order,
-                skip=offset,
-                limit=limit,
-            ),
-        )
-    except Refusal as exc:
-        raise refusal(exc) from exc
+    page = read_activity(
+        session,
+        caller,
+        ActivityNarrowing(
+            kind=kind,
+            task_id=resolved_task_id,
+            project_id=resolved_project_id,
+            actor_bot_user_id=actor_bot_user_id,
+            by_bots=by_bots,
+            by_user=by_user,
+            since=since_at,
+            until=until_at,
+            order=order,
+            skip=offset,
+            limit=limit,
+        ),
+    )
 
     rows = _rows(session, page.entries)
 

@@ -30,7 +30,6 @@ from app.api.deps import Caller
 from app.mcp.conventions import (
     name_tasks,
     open_caller,
-    refusal,
     refuse,
     resolve_task_id,
     short_id,
@@ -95,11 +94,8 @@ def complete_task_body(
     comment: CommentBody | None = None,
 ) -> dict[str, Any]:
     """`complete_task`'s own body (#302): callable directly, with any session and any `Caller`, with no protocol in between."""
-    try:
-        resolved_id = resolve_task_id(session, caller, task_id)
-        resolved = access.get_task(session, caller, resolved_id, TaskAction.UPDATE)
-    except Refusal as exc:
-        raise refusal(exc) from exc
+    resolved_id = resolve_task_id(session, caller, task_id)
+    resolved = access.get_task(session, caller, resolved_id, TaskAction.UPDATE)
 
     task = resolved.task
     if task.status is TaskStatus.DONE and subtasks is not None:
@@ -120,7 +116,7 @@ def complete_task_body(
         )
     except Refusal as exc:
         if exc.code is not RefusalCode.TASK_HAS_UNCOMPLETED_SUBTASKS:
-            raise refusal(exc) from exc
+            raise
         assert isinstance(exc.payload, TaskHasUncompletedSubtasks)
         refuse(
             exc.code,

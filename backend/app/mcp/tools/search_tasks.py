@@ -45,7 +45,6 @@ from app.mcp.conventions import (
     list_result,
     narrow_hint,
     open_caller,
-    refusal,
     refuse,
     render_task_rows,
     resolve_date,
@@ -55,7 +54,6 @@ from app.mcp.conventions import (
 )
 from app.mcp.server import mcp_server
 from app.models import SortOrder, TaskPriority, TaskQuery, TaskSort, TaskStatus
-from app.refusals import Refusal
 
 # The five statuses the task list itself ever shows (FR-06.8); `done` leaves
 # the list the moment a task reaches it (ADR-0006) and is never filtered for
@@ -269,8 +267,6 @@ def search_tasks_body(
             skip=offset,
             limit=limit,
         )
-    except Refusal as exc:
-        raise refusal(exc) from exc
     except ValidationError as exc:
         first = exc.errors()[0]
         field = ".".join(str(part) for part in first["loc"])

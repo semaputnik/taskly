@@ -23,7 +23,6 @@ from app import tasks
 from app.api.deps import Caller
 from app.mcp.conventions import (
     open_caller,
-    refusal,
     refuse,
     resolve_assignee,
     resolve_date,
@@ -39,7 +38,6 @@ from app.models import (
     TaskStatus,
 )
 from app.read_models import task_publics
-from app.refusals import Refusal
 
 
 @mcp_server.tool()
@@ -137,37 +135,32 @@ def create_task_body(
             "A subtask belongs to the project of its parent; name no project for it.",
         )
 
-    try:
-        project_id = (
-            resolve_project_id(session, caller, project)
-            if project is not None
-            else None
-        )
-        parent_id = (
-            resolve_task_id(session, caller, parent_task_id)
-            if parent_task_id is not None
-            else None
-        )
-        due = resolve_date(due_date) if due_date is not None else None
-        scheduled = resolve_date(scheduled_date) if scheduled_date is not None else None
-        assignee_id = resolve_assignee(caller, assignee)
+    project_id = (
+        resolve_project_id(session, caller, project) if project is not None else None
+    )
+    parent_id = (
+        resolve_task_id(session, caller, parent_task_id)
+        if parent_task_id is not None
+        else None
+    )
+    due = resolve_date(due_date) if due_date is not None else None
+    scheduled = resolve_date(scheduled_date) if scheduled_date is not None else None
+    assignee_id = resolve_assignee(caller, assignee)
 
-        task_in = TaskCreate(
-            title=title,
-            description=description,
-            due_date=due,
-            scheduled_date=scheduled,
-            priority=priority,
-            tags=tags or [],
-            project_id=project_id,
-            parent_id=parent_id,
-            assignee_id=assignee_id,
-            recurrence=recurrence,
-            status=status if status is not None else TaskStatus.TODO,
-        )
-        result = tasks.create(session, caller, task_in)
-    except Refusal as exc:
-        raise refusal(exc) from exc
+    task_in = TaskCreate(
+        title=title,
+        description=description,
+        due_date=due,
+        scheduled_date=scheduled,
+        priority=priority,
+        tags=tags or [],
+        project_id=project_id,
+        parent_id=parent_id,
+        assignee_id=assignee_id,
+        recurrence=recurrence,
+        status=status if status is not None else TaskStatus.TODO,
+    )
+    result = tasks.create(session, caller, task_in)
 
     [public] = task_publics(
         session, [result.task], projects={result.task.id: result.project.id}

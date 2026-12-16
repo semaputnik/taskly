@@ -70,7 +70,6 @@ from app.mcp.conventions import (
     list_result,
     narrow_hint,
     open_caller,
-    refusal,
     resolve_actor,
     resolve_project_id,
     resolve_tag_name,
@@ -88,7 +87,6 @@ from app.models import (
     Project,
     Task,
 )
-from app.refusals import Refusal
 
 
 @dataclass(frozen=True)
@@ -218,25 +216,22 @@ def list_completions_body(
     limit: int = 50,
 ) -> dict[str, Any]:
     """`list_completions`'s own body (#302): callable directly, with any session and any `Caller`, with no protocol in between."""
-    try:
-        access.authorize_activity_log(caller)
-        project_id = (
-            _resolve_narrowing_project_id(session, caller, project)
-            if project is not None
-            else None
-        )
-        actor_bot_user_id, by_bots, by_user = (
-            resolve_actor(session, caller, actor)
-            if actor is not None
-            else (None, False, False)
-        )
-        tag_name = (
-            resolve_tag_name(session, caller.owner_id, tag) if tag is not None else None
-        )
-        since_at = since_datetime(since)
-        until_at = until_datetime(until)
-    except Refusal as exc:
-        raise refusal(exc) from exc
+    access.authorize_activity_log(caller)
+    project_id = (
+        _resolve_narrowing_project_id(session, caller, project)
+        if project is not None
+        else None
+    )
+    actor_bot_user_id, by_bots, by_user = (
+        resolve_actor(session, caller, actor)
+        if actor is not None
+        else (None, False, False)
+    )
+    tag_name = (
+        resolve_tag_name(session, caller.owner_id, tag) if tag is not None else None
+    )
+    since_at = since_datetime(since)
+    until_at = until_datetime(until)
 
     entries = _completion_entries(
         session,

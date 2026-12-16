@@ -67,8 +67,10 @@ rather than re-deriving its own version of any of these rules:
   place below `app.api` nothing moved off it (#322): signing in is answered
   the same way whichever front door asks, and `app.api.deps` is itself one
   of the two front doors' own wiring, not a layer below either (`tests/
-  migrations/test_layering.py`). Every tool body's own `except` now reads
-  `Refusal` alone; only `open_caller`'s still reads `HTTPException` too.
+  migrations/test_layering.py`). Since #368 no tool body converts a
+  `Refusal` itself: `open_caller`, the shell every body runs inside, does it
+  once for all of them, beside its own `HTTPException` handling, so a body
+  lets the domain's `Refusal` through (and a body called directly raises it).
   `name_tasks` is the one sentence a refusal uses to list the several tasks
   standing in its way (`complete_task`, `delete_task`; #332).
 """
@@ -180,6 +182,13 @@ def open_caller(ctx: Context) -> Iterator[tuple[Session, Caller]]:
     unauthenticated call never reaches a tool body in the first place — the
     order a body validates its own arguments in never precedes that check,
     whichever side of this call it runs on.
+
+    It is also the one home of the refusal rule (#368): a domain `Refusal`
+    a tool body raises inside the `with` reaches the client as a `ToolError`
+    carrying the refusal's own sentence (`refusal`), so a body never converts
+    one itself and cannot forget to. A `ToolError` from an inline `refuse`
+    passes through untouched, and a body called directly, without this
+    shell, still raises the `Refusal` itself.
     """
     with Session(engine) as session:
         try:
@@ -187,7 +196,10 @@ def open_caller(ctx: Context) -> Iterator[tuple[Session, Caller]]:
             caller = get_mcp_caller(session, token)
         except HTTPException as exc:
             raise refusal(exc) from exc
-        yield session, caller
+        try:
+            yield session, caller
+        except Refusal as exc:
+            raise refusal(exc) from exc
 
 
 # Resolving by id or by name
