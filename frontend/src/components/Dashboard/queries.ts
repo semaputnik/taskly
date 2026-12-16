@@ -1,6 +1,5 @@
 import { type QueryClient, useQueries } from "@tanstack/react-query"
 
-import { OPEN_STATUSES, type OpenStatus } from "@/components/Tasks/statuses"
 import {
   activityQuery,
   currentUserQuery,
@@ -8,8 +7,9 @@ import {
   tasksQuery,
   warmQuery,
 } from "@/lib/serverState"
-import { LOG_LINES, PREVIEW_ROWS } from "./shared"
-import { inAWeek, today, tomorrow } from "./when"
+import { BAND_STATUSES } from "./bands"
+import { LOG_LINES } from "./shared"
+import { lastNextDay } from "./when"
 
 /**
  * Every request the day page makes, and nothing that draws it. Kept apart
@@ -18,38 +18,37 @@ import { inAWeek, today, tomorrow } from "./when"
  * stays in the first bundle, and it only reaches for this module.
  */
 
-// The bands take every open status but Waiting, Backlog included: a due date
-// counts whatever the task's status, and a waiting task's next move is
-// someone else's (FR-06.11). Nor are they narrowed to the reader as
-// assignee: a late task on a bot user is late all the same.
-const BAND_STATUSES: OpenStatus[] = OPEN_STATUSES.filter(
-  (status) => status !== "waiting",
-)
-
 type TasksQuery = Parameters<typeof tasksQuery>[0]
 
-/** Each band, as the task list is narrowed to show the whole of it. */
-export const BANDS = {
-  overdue: () => ({ overdue: true, status: BAND_STATUSES }),
-  today: () => ({ due_from: today(), due_to: today(), status: BAND_STATUSES }),
-  week: () => ({
-    due_from: tomorrow(),
-    due_to: inAWeek(),
-    status: BAND_STATUSES,
-  }),
-} satisfies Record<string, () => TasksQuery>
+/** The Overdue band, as the task list is narrowed to show the whole of it. */
+export const overdueSearch = () =>
+  ({ overdue: true, status: BAND_STATUSES }) satisfies TasksQuery
 
 /**
- * The bands' requests, shared with the sentence's first half through the
- * cache. The week asks for a count alone.
+ * How many tasks each part asks for. The bands are sorted out of the parts'
+ * answers (`dayBands`), so the parts are asked for whole rather than cut to
+ * a preview: a part cut short would lose tasks from the band counts.
+ */
+const PART_LIMIT = 1000
+
+/**
+ * The bands' requests, in two overlapping parts no band reaches past: every
+ * band is due by the last of the next three days, or scheduled by it. No one
+ * filter says "this date or that one", so the two are asked for apart and
+ * merged, and `dayBands` decides what lands where.
  */
 export const dayQueries = () =>
   [
-    // The most pressing first: the list's own order is newest filed, which
-    // is not what a band is for.
-    tasksQuery({ ...BANDS.overdue(), sort: "priority", limit: PREVIEW_ROWS }),
-    tasksQuery({ ...BANDS.today(), sort: "priority", limit: PREVIEW_ROWS }),
-    tasksQuery({ ...BANDS.week(), limit: 1 }),
+    tasksQuery({
+      due_to: lastNextDay(),
+      status: BAND_STATUSES,
+      limit: PART_LIMIT,
+    }),
+    tasksQuery({
+      scheduled_to: lastNextDay(),
+      status: BAND_STATUSES,
+      limit: PART_LIMIT,
+    }),
     projectsQuery(),
   ] as const
 
@@ -79,10 +78,9 @@ export const ownChangesQuery = (since: string | null) =>
  * report, as it would be had the page asked first.
  */
 export function prefetchDay(queryClient: QueryClient, since: string | null) {
-  const [overdue, due, week, projects] = dayQueries()
-  void warmQuery(queryClient, overdue)
-  void warmQuery(queryClient, due)
-  void warmQuery(queryClient, week)
+  const [byDue, byPlan, projects] = dayQueries()
+  void warmQuery(queryClient, byDue)
+  void warmQuery(queryClient, byPlan)
   void warmQuery(queryClient, projects)
   void warmQuery(queryClient, botChangesQuery(since))
   void warmQuery(queryClient, ownChangesQuery(since))
