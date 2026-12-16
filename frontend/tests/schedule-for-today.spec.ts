@@ -78,9 +78,12 @@ test("Schedule for today on the day page rolls a slipped plan and commits an ove
   await expect(
     late.getByRole("link", { name: "Pay the rent", exact: true }),
   ).toBeFocused()
-  await expect(late.getByRole("status")).toHaveText(
-    "Scheduled Pay the rent for today",
-  )
+  // The line has the status mark's live region too: find this one by its words.
+  await expect(
+    late
+      .getByRole("status")
+      .filter({ hasText: "Scheduled Pay the rent for today" }),
+  ).toHaveAttribute("aria-live", "polite")
   await expect(late).toContainText("Yesterday")
   await expect(
     late.getByText("Scheduled:", { exact: true }).locator(".."),
