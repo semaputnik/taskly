@@ -146,6 +146,24 @@ export function scheduledAfterDue(
   return task.scheduled_date > task.due_date
 }
 
+/**
+ * Whether a task's line offers "Schedule for today" (FR-06.16): its plan has
+ * slipped, or its deadline has passed and it is not already planned for
+ * today. An overdue task planned for a later day still offers it; one
+ * planned for today does not. A done task is past planning. `today` and both
+ * dates are `YYYY-MM-DD`, which compare as strings in day order.
+ */
+export function canScheduleForToday(
+  task: Partial<Pick<TaskPublic, "scheduled_date" | "due_date" | "status">>,
+  today: string,
+): boolean {
+  if (task.status === "done") return false
+  const scheduled = task.scheduled_date ?? null
+  const due = task.due_date ?? null
+  if (scheduled !== null && scheduled < today) return true
+  return due !== null && due < today && scheduled !== today
+}
+
 /** "1/3" for a task with subtasks; nothing for one without. */
 export function subtaskProgress(
   task: Pick<TaskPublic, "subtask_count" | "subtasks_done">,

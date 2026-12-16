@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { formatDay, isoDay } from "@/lib/dates"
 import {
+  canScheduleForToday,
   describeDue,
   describeScheduled,
   metaLine,
@@ -508,5 +509,54 @@ describe("the meta line", () => {
       expect(kinds(line)).toEqual(["due", "tag", "assignee"])
       expect(line.project).toBe("Website relaunch")
     })
+  })
+})
+
+// TODAY is a Friday, 2026-09-18.
+describe("the Schedule for today button", () => {
+  const shows = (task: {
+    scheduled_date?: string | null
+    due_date?: string | null
+    status?: "todo" | "done"
+  }) => canScheduleForToday({ status: "todo", ...task }, TODAY)
+
+  test("shows on a plan that slipped", () => {
+    expect(shows({ scheduled_date: "2026-09-16" })).toBe(true)
+  })
+
+  test("shows on an overdue task with no plan", () => {
+    expect(shows({ due_date: "2026-09-17" })).toBe(true)
+  })
+
+  test("shows on an overdue task planned for a later day", () => {
+    expect(shows({ due_date: "2026-09-17", scheduled_date: "2026-09-21" })).toBe(
+      true,
+    )
+  })
+
+  test("hides on an overdue task already planned for today", () => {
+    expect(shows({ due_date: "2026-09-17", scheduled_date: "2026-09-18" })).toBe(
+      false,
+    )
+  })
+
+  test("hides on a plan still to come", () => {
+    expect(shows({ scheduled_date: "2026-09-21" })).toBe(false)
+  })
+
+  test("hides on a plan for today, and on a task due today", () => {
+    expect(shows({ scheduled_date: "2026-09-18" })).toBe(false)
+    expect(shows({ due_date: "2026-09-18" })).toBe(false)
+  })
+
+  test("hides on a task with no dates", () => {
+    expect(shows({})).toBe(false)
+    expect(shows({ scheduled_date: null, due_date: null })).toBe(false)
+  })
+
+  test("hides on a done task, however late", () => {
+    expect(
+      shows({ status: "done", due_date: "2026-09-01", scheduled_date: "2026-09-02" }),
+    ).toBe(false)
   })
 })
