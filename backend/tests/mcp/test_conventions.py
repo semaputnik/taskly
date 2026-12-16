@@ -17,8 +17,6 @@ import re
 import secrets
 import uuid
 
-import pytest
-from mcp.server.mcpserver.exceptions import ToolError
 from sqlmodel import Session
 
 from app import crud
@@ -43,6 +41,7 @@ from app.models import (
     TaskCreate,
     UserCreate,
 )
+from tests.utils.mcp_body import refusal_message
 from tests.utils.utils import random_email
 
 
@@ -95,9 +94,8 @@ def test_resolve_task_id_accepts_the_short_prefix(db: Session) -> None:
 
 def test_resolve_task_id_no_match_is_refused_not_found(db: Session) -> None:
     owner = _owner(db)
-    with pytest.raises(ToolError) as exc_info:
-        resolve_task_id(db, owner, "nosuchprefix")
-    assert "not_found" in str(exc_info.value)
+    message = refusal_message(resolve_task_id, db, owner, "nosuchprefix")
+    assert "not_found" in message
 
 
 def test_resolve_task_id_ambiguous_prefix_is_refused_with_candidates(
@@ -118,9 +116,7 @@ def test_resolve_task_id_ambiguous_prefix_is_refused_with_candidates(
     # The empty string is a prefix every task's id starts with — the same
     # deterministic trick `tests/mcp/test_search_tasks.py` uses, rather than
     # relying on two real ids sharing their first characters by chance.
-    with pytest.raises(ToolError) as exc_info:
-        resolve_task_id(db, owner, "")
-    message = str(exc_info.value)
+    message = refusal_message(resolve_task_id, db, owner, "")
     assert "ambiguous_id" in message
     # Each full id is paired with its own title in the message, not just
     # present somewhere in it — proof the two candidates are
@@ -142,9 +138,7 @@ def test_resolve_task_id_ambiguous_prefix_lists_each_candidates_title(
     _task(db, owner, inbox.id, title="Write the quarterly report")
     _task(db, owner, inbox.id, title="Fix the flaky spec")
 
-    with pytest.raises(ToolError) as exc_info:
-        resolve_task_id(db, owner, "")
-    message = str(exc_info.value)
+    message = refusal_message(resolve_task_id, db, owner, "")
     assert "Write the quarterly report" in message
     assert "Fix the flaky spec" in message
 
@@ -177,9 +171,7 @@ def test_resolve_task_id_ambiguous_prefix_the_same_eight_characters(
     db.commit()
 
     prefix = first.hex[:8]
-    with pytest.raises(ToolError) as exc_info:
-        resolve_task_id(db, owner, prefix)
-    message = str(exc_info.value)
+    message = refusal_message(resolve_task_id, db, owner, prefix)
     assert "ambiguous_id" in message
     assert f"{first} “First”" in message
     assert f"{collided} “Second”" in message
@@ -224,9 +216,8 @@ def test_resolve_project_id_accepts_a_name_case_insensitively(db: Session) -> No
 
 def test_resolve_project_id_no_match_is_refused_not_found(db: Session) -> None:
     owner = _owner(db)
-    with pytest.raises(ToolError) as exc_info:
-        resolve_project_id(db, owner, "No Such Project")
-    assert "not_found" in str(exc_info.value)
+    message = refusal_message(resolve_project_id, db, owner, "No Such Project")
+    assert "not_found" in message
 
 
 def test_resolve_project_id_ambiguous_name_is_refused_with_candidates(
@@ -240,9 +231,7 @@ def test_resolve_project_id_ambiguous_name_is_refused_with_candidates(
         session=db, project_create=ProjectCreate(name="Launch"), owner_id=owner.owner_id
     )
 
-    with pytest.raises(ToolError) as exc_info:
-        resolve_project_id(db, owner, "Launch")
-    message = str(exc_info.value)
+    message = refusal_message(resolve_project_id, db, owner, "Launch")
     assert "ambiguous_project_name" in message
     assert str(first.id) in message
     assert str(second.id) in message
@@ -288,9 +277,7 @@ def test_resolve_tag_name_case_duplicates_are_refused_ambiguous(db: Session) -> 
     crud.create_tag(session=db, owner_id=owner.owner_id, name="Work")
     crud.create_tag(session=db, owner_id=owner.owner_id, name="work")
 
-    with pytest.raises(ToolError) as exc_info:
-        resolve_tag_name(db, owner.owner_id, "WORK")
-    message = str(exc_info.value)
+    message = refusal_message(resolve_tag_name, db, owner.owner_id, "WORK")
     assert "ambiguous_tag_name" in message
     assert "Work" in message
     assert "work" in message
@@ -343,9 +330,8 @@ def test_resolve_actor_accepts_a_sibling_bot_name_case_insensitively(
 def test_resolve_actor_no_match_is_refused_not_found(db: Session) -> None:
     owner = _owner(db)
     caller = _bot(db, owner, [])
-    with pytest.raises(ToolError) as exc_info:
-        resolve_actor(db, caller, "No Such Bot")
-    assert "not_found" in str(exc_info.value)
+    message = refusal_message(resolve_actor, db, caller, "No Such Bot")
+    assert "not_found" in message
 
 
 def test_resolve_actor_ambiguous_bot_name_is_refused_with_candidates(
@@ -368,9 +354,7 @@ def test_resolve_actor_ambiguous_bot_name_is_refused_with_candidates(
     first = _named("Dup")
     second = _named("Dup")
 
-    with pytest.raises(ToolError) as exc_info:
-        resolve_actor(db, caller, "Dup")
-    message = str(exc_info.value)
+    message = refusal_message(resolve_actor, db, caller, "Dup")
     assert "ambiguous_bot_name" in message
     assert str(first) in message
     assert str(second) in message
@@ -416,9 +400,7 @@ def test_ambiguous_prefix_name_and_bot_name_refuse_in_the_same_shape(
         lambda: resolve_project_id(db, owner, "Dup"),
         lambda: resolve_actor(db, bot_owner, "Dup"),
     ):
-        with pytest.raises(ToolError) as exc_info:
-            call()
-        code, _, message = str(exc_info.value).partition(": ")
+        code, _, message = refusal_message(call).partition(": ")
         assert code.startswith("ambiguous_")
         assert shape.match(message), message
 

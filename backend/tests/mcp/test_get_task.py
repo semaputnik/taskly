@@ -8,9 +8,7 @@ own module docstring for why, and where the protocol itself is still tested.
 
 from datetime import date
 
-import pytest
 from fastapi.testclient import TestClient
-from mcp.server.mcpserver.exceptions import ToolError
 from sqlmodel import Session
 
 from app.core.config import settings
@@ -26,7 +24,7 @@ from tests.utils.accounts import (
     token_headers,
 )
 from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import caller_for, refusal_message
 
 API = settings.API_V1_STR
 DUE_DATE = date.today().isoformat()
@@ -248,9 +246,7 @@ def test_without_read_tasks_permission_is_refused_by_name(
     headers = token_headers(client, owner, bot["id"])
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        get_task_body(db, caller, task_id=task["id"])
-    message = str(exc_info.value)
+    message = refusal_message(get_task_body, db, caller, task_id=task["id"])
     assert "permission_not_granted" in message
     assert "read tasks" in message
 
@@ -265,9 +261,7 @@ def test_a_task_outside_scope_is_refused_by_name(
     headers = bot_headers(client, owner, project_ids=[in_scope])
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        get_task_body(db, caller, task_id=task["id"])
-    message = str(exc_info.value)
+    message = refusal_message(get_task_body, db, caller, task_id=task["id"])
     assert "outside_scope" in message
     assert "Outside" in message
 
@@ -282,9 +276,8 @@ def test_a_task_in_the_archive_is_refused(client: TestClient, db: Session) -> No
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
 
-    with pytest.raises(ToolError) as exc_info:
-        get_task_body(db, caller, task_id=task["id"])
-    assert "project_archived" in str(exc_info.value)
+    message = refusal_message(get_task_body, db, caller, task_id=task["id"])
+    assert "project_archived" in message
 
 
 def test_a_task_not_there_at_all_is_refused(client: TestClient, db: Session) -> None:
@@ -293,6 +286,7 @@ def test_a_task_not_there_at_all_is_refused(client: TestClient, db: Session) -> 
     headers = bot_headers(client, owner, project_ids=[project_id])
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        get_task_body(db, caller, task_id="00000000-0000-0000-0000-000000000000")
-    assert "not_found" in str(exc_info.value)
+    message = refusal_message(
+        get_task_body, db, caller, task_id="00000000-0000-0000-0000-000000000000"
+    )
+    assert "not_found" in message

@@ -10,9 +10,7 @@ itself is still tested.
 from datetime import date, timedelta
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
-from mcp.server.mcpserver.exceptions import ToolError
 from sqlmodel import Session
 
 from app.core.config import settings
@@ -26,7 +24,7 @@ from tests.utils.accounts import (
     create_user_headers,
 )
 from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import caller_for, refusal_message
 
 API = settings.API_V1_STR
 
@@ -109,9 +107,7 @@ def test_closing_a_parent_with_open_subtasks_is_refused_naming_them(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        complete_task_body(db, caller, task_id=root["id"])
-    message = str(exc_info.value)
+    message = refusal_message(complete_task_body, db, caller, task_id=root["id"])
     assert "task_has_uncompleted_subtasks" in message
     assert "Child" in message
     assert child["id"][:8] in message
@@ -137,9 +133,8 @@ def test_the_refusal_lists_several_open_subtasks_a_comma_cannot_split(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        complete_task_body(db, caller, task_id=root["id"])
-    assert str(exc_info.value) == (
+    message = refusal_message(complete_task_body, db, caller, task_id=root["id"])
+    assert message == (
         "task_has_uncompleted_subtasks: “Shop” has 2 open subtasks: "
         f"{first['id'][:8]} “Milk, eggs”; {second['id'][:8]} “Bread”. "
         'Send `subtasks: "complete"` to close them too, or '
@@ -223,11 +218,13 @@ def test_the_subtasks_answer_is_refused_on_a_call_that_closes_nothing(
     caller = caller_for(db, headers)
     complete_task_body(db, caller, task_id=task["id"])
 
-    with pytest.raises(ToolError) as exc_info:
-        complete_task_body(
-            db, caller, task_id=task["id"], subtasks=SubtaskCompletion.COMPLETE
-        )
-    message = str(exc_info.value)
+    message = refusal_message(
+        complete_task_body,
+        db,
+        caller,
+        task_id=task["id"],
+        subtasks=SubtaskCompletion.COMPLETE,
+    )
     assert "invalid_argument" in message
     assert "already done" in message
 
@@ -341,9 +338,9 @@ def test_a_comment_without_the_grant_is_refused_by_name_before_anything_closes(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        complete_task_body(db, caller, task_id=task["id"], comment="Done.")
-    message = str(exc_info.value)
+    message = refusal_message(
+        complete_task_body, db, caller, task_id=task["id"], comment="Done."
+    )
     assert "permission_not_granted" in message
     assert "add comments" in message
 
@@ -363,9 +360,7 @@ def test_without_update_tasks_permission_is_refused_by_name(
     headers = bot_headers(client, owner, project_ids=[project_id], permissions={})
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        complete_task_body(db, caller, task_id=task["id"])
-    message = str(exc_info.value)
+    message = refusal_message(complete_task_body, db, caller, task_id=task["id"])
     assert "permission_not_granted" in message
     assert "update tasks" in message
 
@@ -380,9 +375,7 @@ def test_outside_scope_is_refused_by_name(client: TestClient, db: Session) -> No
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        complete_task_body(db, caller, task_id=task["id"])
-    message = str(exc_info.value)
+    message = refusal_message(complete_task_body, db, caller, task_id=task["id"])
     assert "outside_scope" in message
     assert "Outside" in message
 
@@ -398,6 +391,5 @@ def test_the_archive_refuses_a_close(client: TestClient, db: Session) -> None:
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
 
-    with pytest.raises(ToolError) as exc_info:
-        complete_task_body(db, caller, task_id=task["id"])
-    assert "project_archived" in str(exc_info.value)
+    message = refusal_message(complete_task_body, db, caller, task_id=task["id"])
+    assert "project_archived" in message

@@ -17,9 +17,7 @@ itself is still tested.
 from datetime import date, timedelta
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
-from mcp.server.mcpserver.exceptions import ToolError
 from sqlmodel import Session
 
 from app.core.config import settings
@@ -36,7 +34,7 @@ from tests.utils.accounts import (
 )
 from tests.utils.counting import counting
 from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import caller_for, refusal_message
 
 API = settings.API_V1_STR
 TODAY = date.today()
@@ -85,9 +83,7 @@ def test_without_the_grant_is_refused_by_name(client: TestClient, db: Session) -
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_activity_body(db, caller)
-    message = str(exc_info.value)
+    message = refusal_message(search_activity_body, db, caller)
     assert "permission_not_granted" in message
     assert "activity log" in message
 
@@ -290,9 +286,8 @@ def test_task_id_outside_scope_is_refused_the_way_the_api_refuses_it(
     caller = caller_for(db, headers)
     task = create_task_record(client, owner, "Outside", project_id=outside)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_activity_body(db, caller, task_id=task["id"])
-    assert "not_found" in str(exc_info.value)
+    message = refusal_message(search_activity_body, db, caller, task_id=task["id"])
+    assert "not_found" in message
 
 
 # project: one project's chronology
@@ -326,9 +321,8 @@ def test_project_outside_scope_is_refused_the_way_the_api_refuses_it(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_activity_body(db, caller, project=outside)
-    assert "not_found" in str(exc_info.value)
+    message = refusal_message(search_activity_body, db, caller, project=outside)
+    assert "not_found" in message
 
 
 # actor: self, owner, any_bot, a named bot user
@@ -389,9 +383,7 @@ def test_actor_unknown_bot_name_is_refused_by_name(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_activity_body(db, caller, actor="No Such Bot")
-    message = str(exc_info.value)
+    message = refusal_message(search_activity_body, db, caller, actor="No Such Bot")
     assert "not_found" in message
     assert "No Such Bot" in message
 
@@ -424,9 +416,7 @@ def test_actor_ambiguous_bot_name_is_refused_with_matching_ids(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_activity_body(db, caller, actor="Agent")
-    message = str(exc_info.value)
+    message = refusal_message(search_activity_body, db, caller, actor="Agent")
     assert "ambiguous_bot_name" in message
     assert first["id"] in message
     assert second["id"] in message

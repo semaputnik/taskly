@@ -13,7 +13,6 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from mcp.server.mcpserver.exceptions import ToolError
 from sqlmodel import Session
 
 from app.core.config import settings
@@ -32,7 +31,7 @@ from tests.utils.accounts import (
 )
 from tests.utils.mcp import ToolError as ProtocolToolError
 from tests.utils.mcp import bot_headers, call_tool
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import caller_for, refusal_message
 
 API = settings.API_V1_STR
 TODAY = date.today().isoformat()
@@ -139,11 +138,15 @@ def test_an_invalid_scheduled_date_is_refused(client: TestClient, db: Session) -
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(
-            db, caller, title="Plan", project=project_id, scheduled_date="someday"
-        )
-    assert "invalid_date" in str(exc_info.value)
+    message = refusal_message(
+        create_task_body,
+        db,
+        caller,
+        title="Plan",
+        project=project_id,
+        scheduled_date="someday",
+    )
+    assert "invalid_date" in message
 
 
 def test_a_null_scheduled_date_is_refused(client: TestClient, db: Session) -> None:
@@ -195,9 +198,7 @@ def test_ambiguous_project_name_is_refused_with_matching_ids(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(db, caller, title="T", project="Dup")
-    message = str(exc_info.value)
+    message = refusal_message(create_task_body, db, caller, title="T", project="Dup")
     assert "ambiguous_project_name" in message
     assert first in message
     assert second in message
@@ -226,9 +227,8 @@ def test_a_task_without_a_project_is_refused_when_the_inbox_is_out_of_scope(
     headers = bot_headers(client, owner, project_ids=[other], permissions=CREATE_ONLY)
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(db, caller, title="Unsorted")
-    assert "outside_scope" in str(exc_info.value)
+    message = refusal_message(create_task_body, db, caller, title="Unsorted")
+    assert "outside_scope" in message
 
 
 # --- Subtasks: inheriting and refusing a project of their own ----------------
@@ -259,11 +259,14 @@ def test_a_subtask_naming_its_own_project_is_refused(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(
-            db, caller, title="Sub", parent_task_id=root["id"], project="Work"
-        )
-    message = str(exc_info.value)
+    message = refusal_message(
+        create_task_body,
+        db,
+        caller,
+        title="Sub",
+        parent_task_id=root["id"],
+        project="Work",
+    )
     assert "invalid_argument" in message
     assert "parent" in message
 
@@ -360,15 +363,15 @@ def test_a_recurring_task_without_a_due_date_is_refused(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(
-            db,
-            caller,
-            title="T",
-            project=project_id,
-            recurrence=Recurrence(frequency=RecurrenceFrequency.WEEKLY),
-        )
-    assert "A recurring task needs a due date" in str(exc_info.value)
+    message = refusal_message(
+        create_task_body,
+        db,
+        caller,
+        title="T",
+        project=project_id,
+        recurrence=Recurrence(frequency=RecurrenceFrequency.WEEKLY),
+    )
+    assert "A recurring task needs a due date" in message
 
 
 def test_a_recurring_subtask_is_refused(client: TestClient, db: Session) -> None:
@@ -380,16 +383,16 @@ def test_a_recurring_subtask_is_refused(client: TestClient, db: Session) -> None
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(
-            db,
-            caller,
-            title="Sub",
-            parent_task_id=root["id"],
-            due_date="today",
-            recurrence=Recurrence(frequency=RecurrenceFrequency.DAILY),
-        )
-    assert "Only a task at the top of its tree can recur" in str(exc_info.value)
+    message = refusal_message(
+        create_task_body,
+        db,
+        caller,
+        title="Sub",
+        parent_task_id=root["id"],
+        due_date="today",
+        recurrence=Recurrence(frequency=RecurrenceFrequency.DAILY),
+    )
+    assert "Only a task at the top of its tree can recur" in message
 
 
 def test_a_recurring_task_created_done_is_refused(
@@ -402,17 +405,17 @@ def test_a_recurring_task_created_done_is_refused(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(
-            db,
-            caller,
-            title="T",
-            project=project_id,
-            due_date="today",
-            status=TaskStatus.DONE,
-            recurrence=Recurrence(frequency=RecurrenceFrequency.DAILY),
-        )
-    assert "Only an open task can recur" in str(exc_info.value)
+    message = refusal_message(
+        create_task_body,
+        db,
+        caller,
+        title="T",
+        project=project_id,
+        due_date="today",
+        status=TaskStatus.DONE,
+        recurrence=Recurrence(frequency=RecurrenceFrequency.DAILY),
+    )
+    assert "Only an open task can recur" in message
 
 
 # --- Assignee -------------------------------------------------------------
@@ -500,11 +503,15 @@ def test_assignee_outside_the_owners_bots_is_refused(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(
-            db, caller, title="T", project=project_id, assignee=stranger["id"]
-        )
-    assert "only be assigned to you or to one of your bot users" in str(exc_info.value)
+    message = refusal_message(
+        create_task_body,
+        db,
+        caller,
+        title="T",
+        project=project_id,
+        assignee=stranger["id"],
+    )
+    assert "only be assigned to you or to one of your bot users" in message
 
 
 def test_an_invalid_assignee_string_is_refused(client: TestClient, db: Session) -> None:
@@ -515,9 +522,10 @@ def test_an_invalid_assignee_string_is_refused(client: TestClient, db: Session) 
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(db, caller, title="T", project=project_id, assignee="whoever")
-    assert "invalid_argument" in str(exc_info.value)
+    message = refusal_message(
+        create_task_body, db, caller, title="T", project=project_id, assignee="whoever"
+    )
+    assert "invalid_argument" in message
 
 
 def test_a_deleted_bot_user_takes_no_new_task(client: TestClient, db: Session) -> None:
@@ -533,11 +541,15 @@ def test_a_deleted_bot_user_takes_no_new_task(client: TestClient, db: Session) -
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(
-            db, caller, title="T", project=project_id, assignee=target["id"]
-        )
-    assert "is deleted and takes no new tasks" in str(exc_info.value)
+    message = refusal_message(
+        create_task_body,
+        db,
+        caller,
+        title="T",
+        project=project_id,
+        assignee=target["id"],
+    )
+    assert "is deleted and takes no new tasks" in message
 
 
 # --- Tags -------------------------------------------------------------------
@@ -571,11 +583,14 @@ def test_a_new_tag_name_needs_the_grant_and_names_the_new_ones(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(
-            db, caller, title="T", project=project_id, tags=["urgent", "brand-new"]
-        )
-    message = str(exc_info.value)
+    message = refusal_message(
+        create_task_body,
+        db,
+        caller,
+        title="T",
+        project=project_id,
+        tags=["urgent", "brand-new"],
+    )
     assert "permission_not_granted" in message
     # Only the name that was new, never the one already a tag.
     assert "brand-new" in message
@@ -616,9 +631,9 @@ def test_without_create_tasks_permission_is_refused_by_name(
     headers = bot_headers(client, owner, project_ids=[project_id], permissions={})
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(db, caller, title="T", project=project_id)
-    message = str(exc_info.value)
+    message = refusal_message(
+        create_task_body, db, caller, title="T", project=project_id
+    )
     assert "permission_not_granted" in message
     assert "create tasks" in message
 
@@ -634,9 +649,7 @@ def test_a_project_outside_scope_is_refused_by_name(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(db, caller, title="T", project=outside)
-    message = str(exc_info.value)
+    message = refusal_message(create_task_body, db, caller, title="T", project=outside)
     assert "outside_scope" in message
     assert "Outside" in message
 
@@ -651,9 +664,10 @@ def test_the_archive_refuses_creation(client: TestClient, db: Session) -> None:
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
 
-    with pytest.raises(ToolError) as exc_info:
-        create_task_body(db, caller, title="T", project=project_id)
-    assert "project_archived" in str(exc_info.value)
+    message = refusal_message(
+        create_task_body, db, caller, title="T", project=project_id
+    )
+    assert "project_archived" in message
 
 
 # --- Argument limits, declared in the schema ---------------------------------

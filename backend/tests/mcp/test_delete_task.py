@@ -9,9 +9,7 @@ itself is still tested.
 
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
-from mcp.server.mcpserver.exceptions import ToolError
 from sqlmodel import Session
 
 from app.core.config import settings
@@ -23,7 +21,7 @@ from tests.utils.accounts import (
     create_user_headers,
 )
 from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import caller_for, refusal_message
 
 API = settings.API_V1_STR
 
@@ -86,9 +84,7 @@ def test_deleting_a_parent_with_subtasks_is_refused_naming_them(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        delete_task_body(db, caller, task_id=root["id"])
-    message = str(exc_info.value)
+    message = refusal_message(delete_task_body, db, caller, task_id=root["id"])
     assert "task_has_subtasks" in message
     assert "Child" in message
     assert child["id"][:8] in message
@@ -115,9 +111,8 @@ def test_the_refusal_lists_several_subtasks_a_comma_cannot_split(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        delete_task_body(db, caller, task_id=root["id"])
-    assert str(exc_info.value) == (
+    message = refusal_message(delete_task_body, db, caller, task_id=root["id"])
+    assert message == (
         "task_has_subtasks: “Shop” has 2 subtasks, which would be deleted "
         f"with it: {first['id'][:8]} “Milk, eggs”; {second['id'][:8]} "
         "“Bread”. Send `delete_subtasks: true` to confirm."
@@ -141,9 +136,7 @@ def test_the_refusal_names_a_done_subtask_too(client: TestClient, db: Session) -
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        delete_task_body(db, caller, task_id=root["id"])
-    message = str(exc_info.value)
+    message = refusal_message(delete_task_body, db, caller, task_id=root["id"])
     assert "Done child" in message
     assert done_child["id"][:8] in message
 
@@ -181,9 +174,7 @@ def test_without_delete_tasks_permission_is_refused_by_name(
     headers = bot_headers(client, owner, project_ids=[project_id], permissions={})
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        delete_task_body(db, caller, task_id=task["id"])
-    message = str(exc_info.value)
+    message = refusal_message(delete_task_body, db, caller, task_id=task["id"])
     assert "permission_not_granted" in message
     assert "delete tasks" in message
 
@@ -198,9 +189,7 @@ def test_outside_scope_is_refused_by_name(client: TestClient, db: Session) -> No
     headers = bot_headers(client, owner, project_ids=[inside], permissions=DELETE_ONLY)
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        delete_task_body(db, caller, task_id=task["id"])
-    message = str(exc_info.value)
+    message = refusal_message(delete_task_body, db, caller, task_id=task["id"])
     assert "outside_scope" in message
     assert "Outside" in message
 
@@ -216,8 +205,7 @@ def test_the_archive_refuses_a_delete(client: TestClient, db: Session) -> None:
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
 
-    with pytest.raises(ToolError) as exc_info:
-        delete_task_body(db, caller, task_id=task["id"])
-    assert "project_archived" in str(exc_info.value)
+    message = refusal_message(delete_task_body, db, caller, task_id=task["id"])
+    assert "project_archived" in message
 
     assert _get(client, owner, task["id"]).status_code == 200

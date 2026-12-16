@@ -28,9 +28,7 @@ import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
-from mcp.server.mcpserver.exceptions import ToolError
 from sqlmodel import Session, col, select
 
 from app.core.config import settings
@@ -49,7 +47,7 @@ from tests.utils.accounts import (
 )
 from tests.utils.counting import counting
 from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import caller_for, refusal_message
 
 API = settings.API_V1_STR
 TODAY = date.today()
@@ -131,9 +129,9 @@ def test_without_the_grant_is_refused_by_name(client: TestClient, db: Session) -
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        list_completions_body(db, caller, since=SINCE, until=UNTIL)
-    message = str(exc_info.value)
+    message = refusal_message(
+        list_completions_body, db, caller, since=SINCE, until=UNTIL
+    )
     assert "permission_not_granted" in message
     assert "activity log" in message
 
@@ -547,9 +545,10 @@ def test_project_outside_scope_is_refused_the_way_the_api_refuses_it(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        list_completions_body(db, caller, since=SINCE, until=UNTIL, project=outside)
-    assert "not_found" in str(exc_info.value)
+    message = refusal_message(
+        list_completions_body, db, caller, since=SINCE, until=UNTIL, project=outside
+    )
+    assert "not_found" in message
 
 
 def test_missing_and_out_of_scope_project_give_the_identical_refusal(
@@ -570,14 +569,19 @@ def test_missing_and_out_of_scope_project_give_the_identical_refusal(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as outside_exc:
-        list_completions_body(db, caller, since=SINCE, until=UNTIL, project=outside)
-    with pytest.raises(ToolError) as missing_exc:
-        list_completions_body(
-            db, caller, since=SINCE, until=UNTIL, project=str(uuid.uuid4())
-        )
+    outside_message = refusal_message(
+        list_completions_body, db, caller, since=SINCE, until=UNTIL, project=outside
+    )
+    missing_message = refusal_message(
+        list_completions_body,
+        db,
+        caller,
+        since=SINCE,
+        until=UNTIL,
+        project=str(uuid.uuid4()),
+    )
 
-    assert str(outside_exc.value) == str(missing_exc.value)
+    assert outside_message == missing_message
 
 
 # Statements issued: no discarded location, one ancestry walk per call (#322)

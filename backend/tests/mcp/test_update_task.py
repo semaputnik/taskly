@@ -12,9 +12,7 @@ them to `update_task`'s own parameters, so it genuinely needs the protocol.
 from datetime import date
 
 import httpx
-import pytest
 from fastapi.testclient import TestClient
-from mcp.server.mcpserver.exceptions import ToolError
 from sqlmodel import Session
 
 from app.core.config import settings
@@ -39,7 +37,7 @@ from tests.utils.accounts import (
 )
 from tests.utils.mcp import ToolError as ProtocolToolError
 from tests.utils.mcp import bot_headers, call_tool
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import caller_for, refusal_message
 
 API = settings.API_V1_STR
 TODAY = date.today().isoformat()
@@ -179,9 +177,9 @@ def test_a_new_tag_name_needs_the_grant_and_names_the_new_ones(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(db, caller, task_id=task["id"], tags=["urgent", "brand-new"])
-    message = str(exc_info.value)
+    message = refusal_message(
+        update_task_body, db, caller, task_id=task["id"], tags=["urgent", "brand-new"]
+    )
     assert "permission_not_granted" in message
     assert "brand-new" in message
     assert "urgent" not in message
@@ -236,14 +234,13 @@ def test_clearing_the_assignee_is_refused(client: TestClient, db: Session) -> No
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(
-            db,
-            caller,
-            task_id=task["id"],
-            clear=["assignee"],  # type: ignore[list-item]
-        )
-    message = str(exc_info.value)
+    message = refusal_message(
+        update_task_body,
+        db,
+        caller,
+        task_id=task["id"],
+        clear=["assignee"],  # type: ignore[list-item]
+    )
     assert "invalid_argument" in message
     assert "always has an assignee" in message
     assert _get(client, owner, task["id"])["assignee_id"] == my_id(client, owner)
@@ -283,11 +280,14 @@ def test_sending_a_value_and_clearing_the_same_field_is_refused(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(
-            db, caller, task_id=task["id"], priority=TaskPriority.P1, clear=["priority"]
-        )
-    message = str(exc_info.value)
+    message = refusal_message(
+        update_task_body,
+        db,
+        caller,
+        task_id=task["id"],
+        priority=TaskPriority.P1,
+        clear=["priority"],
+    )
     assert "invalid_argument" in message
     assert "priority" in message
 
@@ -331,9 +331,10 @@ def test_moving_to_done_is_refused_pointing_to_complete_task(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(db, caller, task_id=task["id"], status=TaskStatus.DONE)
-    assert "complete_task" in str(exc_info.value)
+    message = refusal_message(
+        update_task_body, db, caller, task_id=task["id"], status=TaskStatus.DONE
+    )
+    assert "complete_task" in message
 
 
 def test_moving_between_open_statuses_leaves_subtasks_alone(
@@ -367,9 +368,10 @@ def test_moving_an_open_occurrences_due_date_needs_a_scope(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(db, caller, task_id=task["id"], due_date="2026-03-04")
-    assert "due_date_scope_required" in str(exc_info.value)
+    message = refusal_message(
+        update_task_body, db, caller, task_id=task["id"], due_date="2026-03-04"
+    )
+    assert "due_date_scope_required" in message
 
 
 def test_a_due_date_scope_moves_a_recurring_occurrence(
@@ -406,15 +408,14 @@ def test_a_due_date_scope_on_a_task_that_does_not_recur_is_refused(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(
-            db,
-            caller,
-            task_id=task["id"],
-            due_date="2026-03-04",
-            due_date_scope=DueDateScope.THIS_OCCURRENCE,
-        )
-    message = str(exc_info.value)
+    message = refusal_message(
+        update_task_body,
+        db,
+        caller,
+        task_id=task["id"],
+        due_date="2026-03-04",
+        due_date_scope=DueDateScope.THIS_OCCURRENCE,
+    )
     assert "invalid_argument" in message
     assert "recurring task that is open" in message
 
@@ -432,9 +433,9 @@ def test_reopening_an_earlier_occurrence_is_refused_naming_the_latest(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(db, caller, task_id=task["id"], status=TaskStatus.TODO)
-    message = str(exc_info.value)
+    message = refusal_message(
+        update_task_body, db, caller, task_id=task["id"], status=TaskStatus.TODO
+    )
     assert "occurrence_superseded" in message
     assert "latest occurrence" in message
 
@@ -526,15 +527,14 @@ def test_sending_recurrence_and_clearing_it_at_once_is_refused(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(
-            db,
-            caller,
-            task_id=task["id"],
-            recurrence=Recurrence(frequency=RecurrenceFrequency.DAILY),
-            clear=["recurrence"],
-        )
-    message = str(exc_info.value)
+    message = refusal_message(
+        update_task_body,
+        db,
+        caller,
+        task_id=task["id"],
+        recurrence=Recurrence(frequency=RecurrenceFrequency.DAILY),
+        clear=["recurrence"],
+    )
     assert "invalid_argument" in message
     assert "recurrence" in message
 
@@ -550,14 +550,14 @@ def test_starting_a_recurrence_without_a_due_date_is_refused(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(
-            db,
-            caller,
-            task_id=task["id"],
-            recurrence=Recurrence(frequency=RecurrenceFrequency.WEEKLY),
-        )
-    assert "A recurring task needs a due date" in str(exc_info.value)
+    message = refusal_message(
+        update_task_body,
+        db,
+        caller,
+        task_id=task["id"],
+        recurrence=Recurrence(frequency=RecurrenceFrequency.WEEKLY),
+    )
+    assert "A recurring task needs a due date" in message
 
 
 def test_a_subtask_cannot_be_given_a_recurrence_through_update(
@@ -574,14 +574,14 @@ def test_a_subtask_cannot_be_given_a_recurrence_through_update(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(
-            db,
-            caller,
-            task_id=sub["id"],
-            recurrence=Recurrence(frequency=RecurrenceFrequency.WEEKLY),
-        )
-    assert "Only a task at the top of its tree can recur" in str(exc_info.value)
+    message = refusal_message(
+        update_task_body,
+        db,
+        caller,
+        task_id=sub["id"],
+        recurrence=Recurrence(frequency=RecurrenceFrequency.WEEKLY),
+    )
+    assert "Only a task at the top of its tree can recur" in message
 
 
 def test_changing_a_recurrence_is_refused_once_the_task_is_done(
@@ -596,14 +596,14 @@ def test_changing_a_recurrence_is_refused_once_the_task_is_done(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(
-            db,
-            caller,
-            task_id=task["id"],
-            recurrence=Recurrence(frequency=RecurrenceFrequency.DAILY),
-        )
-    assert "Only an open task can change how it recurs" in str(exc_info.value)
+    message = refusal_message(
+        update_task_body,
+        db,
+        caller,
+        task_id=task["id"],
+        recurrence=Recurrence(frequency=RecurrenceFrequency.DAILY),
+    )
+    assert "Only an open task can change how it recurs" in message
 
 
 # --- Project: moved, a subtask refused, scope both ways ----------------------
@@ -638,9 +638,10 @@ def test_a_subtask_cannot_be_moved_between_projects(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(db, caller, task_id=sub["id"], project="Personal")
-    assert "top of the tree" in str(exc_info.value)
+    message = refusal_message(
+        update_task_body, db, caller, task_id=sub["id"], project="Personal"
+    )
+    assert "top of the tree" in message
 
 
 def test_moving_into_a_project_outside_scope_is_refused_by_name(
@@ -653,9 +654,9 @@ def test_moving_into_a_project_outside_scope_is_refused_by_name(
     headers = bot_headers(client, owner, project_ids=[work], permissions=UPDATE_ONLY)
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(db, caller, task_id=task["id"], project=outside)
-    message = str(exc_info.value)
+    message = refusal_message(
+        update_task_body, db, caller, task_id=task["id"], project=outside
+    )
     assert "outside_scope" in message
     assert "Outside" in message
 
@@ -670,9 +671,9 @@ def test_a_task_whose_own_project_is_outside_scope_cannot_be_moved_out_of_it(
     headers = bot_headers(client, owner, project_ids=[inside], permissions=UPDATE_ONLY)
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(db, caller, task_id=task["id"], project=inside)
-    message = str(exc_info.value)
+    message = refusal_message(
+        update_task_body, db, caller, task_id=task["id"], project=inside
+    )
     # The task's own project (where it already is) is the one checked first
     # (FR-08.8), before the destination is even looked at.
     assert "outside_scope" in message
@@ -730,9 +731,10 @@ def test_a_deleted_bot_user_keeps_what_it_has_but_takes_no_new_task(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(db, caller, task_id=task["id"], assignee=retired["id"])
-    assert "is deleted and takes no new tasks" in str(exc_info.value)
+    message = refusal_message(
+        update_task_body, db, caller, task_id=task["id"], assignee=retired["id"]
+    )
+    assert "is deleted and takes no new tasks" in message
 
     # Resending it on the task it already holds is not a new assignment.
     result = update_task_body(
@@ -840,9 +842,9 @@ def test_without_update_tasks_permission_is_refused_by_name(
     headers = bot_headers(client, owner, project_ids=[project_id], permissions={})
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(db, caller, task_id=task["id"], title="New")
-    message = str(exc_info.value)
+    message = refusal_message(
+        update_task_body, db, caller, task_id=task["id"], title="New"
+    )
     assert "permission_not_granted" in message
     assert "update tasks" in message
 
@@ -858,9 +860,10 @@ def test_the_archive_refuses_an_update(client: TestClient, db: Session) -> None:
     r = archive_project(client, owner, project_id)
     assert r.status_code == 200, r.text
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(db, caller, task_id=task["id"], title="New")
-    assert "project_archived" in str(exc_info.value)
+    message = refusal_message(
+        update_task_body, db, caller, task_id=task["id"], title="New"
+    )
+    assert "project_archived" in message
 
 
 # --- Scheduled date: the owner's plan, never the deadline --------------------
@@ -966,15 +969,14 @@ def test_sending_a_scheduled_date_and_clearing_it_at_once_is_refused(
     )
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(
-            db,
-            caller,
-            task_id=task["id"],
-            scheduled_date="today",
-            clear=["scheduled_date"],
-        )
-    message = str(exc_info.value)
+    message = refusal_message(
+        update_task_body,
+        db,
+        caller,
+        task_id=task["id"],
+        scheduled_date="today",
+        clear=["scheduled_date"],
+    )
     assert "invalid_argument" in message
     assert "scheduled_date" in message
     assert _get(client, owner, task["id"])["scheduled_date"] == "2026-03-01"
@@ -1033,9 +1035,9 @@ def test_a_null_scheduled_date_is_refused_rather_than_read_as_clear(
 def _refusal_for(db: Session, headers: dict[str, str], task_id: str, field: str) -> str:
     """The refusal one date change meets, worded exactly as the tool words it."""
     caller = caller_for(db, headers)
-    with pytest.raises(ToolError) as exc_info:
-        update_task_body(db, caller, task_id=task_id, **{field: "2026-03-04"})
-    return str(exc_info.value)
+    return refusal_message(
+        update_task_body, db, caller, task_id=task_id, **{field: "2026-03-04"}
+    )
 
 
 def test_without_the_write_grant_scheduling_is_refused_as_a_due_date_change(

@@ -12,9 +12,7 @@ needs the protocol.
 
 from datetime import date, timedelta
 
-import pytest
 from fastapi.testclient import TestClient
-from mcp.server.mcpserver.exceptions import ToolError
 from sqlmodel import Session
 
 from app.core.config import settings
@@ -31,7 +29,7 @@ from tests.utils.accounts import (
 )
 from tests.utils.mcp import ToolError as ProtocolToolError
 from tests.utils.mcp import bot_headers, call_tool
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import caller_for, refusal_message
 
 API = settings.API_V1_STR
 TODAY = date.today()
@@ -256,9 +254,8 @@ def test_an_invalid_scheduled_date_bound_is_refused(
     headers = bot_headers(client, owner, project_ids=[project_id])
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_tasks_body(db, caller, scheduled_to="next week")
-    assert "invalid_date" in str(exc_info.value)
+    message = refusal_message(search_tasks_body, db, caller, scheduled_to="next week")
+    assert "invalid_date" in message
 
 
 def test_narrows_by_parent_task_id(client: TestClient, db: Session) -> None:
@@ -311,9 +308,7 @@ def test_ambiguous_project_name_is_refused_with_matching_ids(
     headers = bot_headers(client, owner, project_ids=[first, second])
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_tasks_body(db, caller, project="Launch")
-    message = str(exc_info.value)
+    message = refusal_message(search_tasks_body, db, caller, project="Launch")
     assert "ambiguous_project_name" in message
     assert first in message
     assert second in message
@@ -387,9 +382,7 @@ def test_ambiguous_short_prefix_is_refused_with_candidates(
     # The empty string is a prefix every task's id starts with — a
     # deterministic way to force two candidates, rather than relying on two
     # real ids sharing their first characters by chance.
-    with pytest.raises(ToolError) as exc_info:
-        search_tasks_body(db, caller, parent_task_id="")
-    message = str(exc_info.value)
+    message = refusal_message(search_tasks_body, db, caller, parent_task_id="")
     assert "ambiguous_id" in message
     # Each full id is paired with its own title in the message, not just
     # present somewhere in it — proof the two candidates are distinguishable
@@ -407,9 +400,8 @@ def test_invalid_date_is_refused(client: TestClient, db: Session) -> None:
     headers = bot_headers(client, owner, project_ids=[project_id])
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_tasks_body(db, caller, due_before="next tuesday")
-    assert "invalid_date" in str(exc_info.value)
+    message = refusal_message(search_tasks_body, db, caller, due_before="next tuesday")
+    assert "invalid_date" in message
 
 
 # Nulls
@@ -625,14 +617,14 @@ def test_preset_conflicting_with_its_own_filter_is_refused(
     headers = bot_headers(client, owner, project_ids=[project_id])
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_tasks_body(
-            db,
-            caller,
-            preset=SearchPreset.READY_FOR_ME,
-            status=[TaskStatus.IN_PROGRESS],
-        )
-    assert "preset_conflict" in str(exc_info.value)
+    message = refusal_message(
+        search_tasks_body,
+        db,
+        caller,
+        preset=SearchPreset.READY_FOR_ME,
+        status=[TaskStatus.IN_PROGRESS],
+    )
+    assert "preset_conflict" in message
 
 
 # Sort and order
@@ -795,9 +787,7 @@ def test_without_read_tasks_permission_is_refused_by_name(
     headers = token_headers(client, owner, bot["id"])
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_tasks_body(db, caller)
-    message = str(exc_info.value)
+    message = refusal_message(search_tasks_body, db, caller)
     assert "permission_not_granted" in message
     assert "read tasks" in message
 
@@ -811,9 +801,7 @@ def test_a_project_outside_scope_is_refused_by_name(
     headers = bot_headers(client, owner, project_ids=[in_scope])
     caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_tasks_body(db, caller, project=outside)
-    message = str(exc_info.value)
+    message = refusal_message(search_tasks_body, db, caller, project=outside)
     assert "outside_scope" in message
     assert "Outside" in message
 
