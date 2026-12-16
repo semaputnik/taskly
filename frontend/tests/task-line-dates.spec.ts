@@ -108,6 +108,8 @@ test("A task's own view warns when it is scheduled after its due date", async ({
   // Moving the plan back before the deadline takes the warning away.
   await api.patch(`/tasks/${task.id}`, { scheduled_date: fromToday(6) })
   await page.reload()
-  await expect(panel.getByRole("button", { name: /^Scheduled date/ })).toBeVisible()
+  await expect(
+    panel.getByRole("button", { name: /^Scheduled date/ }),
+  ).toBeVisible()
   await expect(panel.getByText("After the due date")).toHaveCount(0)
 })
