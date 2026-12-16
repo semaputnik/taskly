@@ -2,10 +2,12 @@ import { Link as RouterLink } from "@tanstack/react-router"
 import {
   CalendarDays,
   CornerDownRight,
+  Flag,
   ListTree,
   type LucideIcon,
   Repeat,
   Tag,
+  TriangleAlert,
 } from "lucide-react"
 
 import type { TaskPublic } from "@/client"
@@ -14,7 +16,12 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { isoDay } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import { CompleteTask, MARK_TIP } from "./CompleteTask"
-import { type DueTone, type MetaFact, metaLine } from "./compact"
+import {
+  type DueTone,
+  type MetaFact,
+  metaLine,
+  type ScheduledTone,
+} from "./compact"
 import { STATUS_LABELS, StatusMark } from "./status"
 
 /**
@@ -28,13 +35,26 @@ const DUE_TONE: Record<DueTone, string> = {
   later: "",
 }
 
+/**
+ * A plan is never red: a slipped one is said in Ink 2, a weight up from the
+ * rest of the line, and today's plan in ink, as today's deadline is. Red is
+ * kept for a missed due date (ADR-0017).
+ */
+const SCHEDULED_TONE: Record<ScheduledTone, string> = {
+  past: "text-ink-2",
+  today: "text-ink font-medium",
+  later: "",
+}
+
 /** Each fact's glyph, and the label a screen reader hears before it. */
 const FACT: Record<
   Exclude<MetaFact["kind"], "assignee">,
   { glyph: LucideIcon; spokenLabel: string }
 > = {
   subtasks: { glyph: ListTree, spokenLabel: "Subtasks done:" },
-  due: { glyph: CalendarDays, spokenLabel: "Due:" },
+  scheduled: { glyph: CalendarDays, spokenLabel: "Scheduled:" },
+  due: { glyph: Flag, spokenLabel: "Due:" },
+  afterDue: { glyph: TriangleAlert, spokenLabel: "Warning:" },
   recurrence: { glyph: Repeat, spokenLabel: "Repeats:" },
   tag: { glyph: Tag, spokenLabel: "Tag:" },
 }
@@ -42,8 +62,9 @@ const FACT: Record<
 /**
  * The task line: its status mark, which is also the control that closes it
  * and carries the priority as its colour; the title in medium weight; and
- * beneath it a quiet meta line — subtask progress, due day, recurrence and
- * tags, each a small glyph and its value, then who the task is with, in
+ * beneath it a quiet meta line — subtask progress, the scheduled day, the
+ * due day under a flag (and a warning when the plan is after the deadline),
+ * recurrence and tags, each a small glyph and its value, then who the task is with, in
  * words, with the project at the far right
  * as a neutral square and its name. The project is always there, so a line
  * is two lines tall even when it has nothing else to say.
@@ -203,14 +224,20 @@ export function CompactTaskRow({
   )
 }
 
-function Fact({ fact }: { fact: MetaFact }) {
+/**
+ * One fact of a meta line, its glyph and its value: the same on a task line
+ * and on a subtask line, so a date reads the same wherever it is shown.
+ */
+export function Fact({ fact }: { fact: MetaFact }) {
   if (fact.kind === "assignee") return <Assignee fact={fact} />
   const { glyph: Glyph, spokenLabel } = FACT[fact.kind]
   return (
     <span
       className={cn(
         "flex min-w-0 items-center gap-1",
+        fact.kind === "scheduled" && SCHEDULED_TONE[fact.tone],
         fact.kind === "due" && DUE_TONE[fact.tone],
+        fact.kind === "afterDue" && "text-ink-2",
       )}
     >
       <Glyph className="size-[0.8125rem] shrink-0" aria-hidden />

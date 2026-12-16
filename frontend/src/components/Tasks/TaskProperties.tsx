@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { Bot } from "lucide-react"
+import { Bot, TriangleAlert } from "lucide-react"
 import { useId } from "react"
 
 import type {
@@ -32,6 +32,7 @@ import { formatDateTime } from "@/lib/dates"
 import { projectsQuery } from "@/lib/serverState"
 import { cn } from "@/lib/utils"
 import { AssigneeSelect, assigneeFormValue, toAssigneeId } from "./assignee"
+import { scheduledAfterDue } from "./compact"
 import type { TaskFields } from "./draft"
 import { PriorityOption, PriorityValue } from "./priority"
 import {
@@ -74,6 +75,7 @@ export function TaskPropertyRows({
   fields,
   onChange,
   isSubtask,
+  status,
   currentBot,
   defaultProjectName,
   before,
@@ -81,6 +83,8 @@ export function TaskPropertyRows({
 }: {
   fields: TaskFields
   onChange: (patch: Partial<TaskFields>) => void
+  /** A record's status: a done task's plan is no longer warned about. */
+  status?: TaskStatus
   /**
    * A subtask has no project or schedule of its own: it follows the task at
    * the top of its tree, which is the one that can be moved (FR-02.4).
@@ -150,6 +154,14 @@ export function TaskPropertyRows({
           onChange={(scheduled_date) => onChange({ scheduled_date })}
           className={dueClass}
         />
+        {/* Allowed, and said: the plan misses the deadline. Ink 2, not red,
+            which is kept for a due date that has passed. */}
+        {scheduledAfterDue({ ...fields, status }) && (
+          <span className="text-ink-2 flex shrink-0 items-center gap-1 text-[13px]">
+            <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+            After the due date
+          </span>
+        )}
       </PropertyRow>
 
       <PropertyRow label="Priority" htmlFor={`${ids}-priority`}>
@@ -334,6 +346,7 @@ export function TaskProperties({ task }: { task: TaskPublic }) {
         fields={fields}
         onChange={save}
         isSubtask={Boolean(task.parent_id)}
+        status={task.status}
         currentBot={task.assignee_bot_user}
         before={
           // The value carries the status's own mark, in the priority's colour
