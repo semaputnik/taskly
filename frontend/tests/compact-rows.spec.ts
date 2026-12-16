@@ -4,11 +4,11 @@ import { newUser, userApi } from "./utils/account"
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
-/** The day page's Due today band. */
+/** The day page's Today band. */
 const dueToday = (page: Page) =>
   page
     .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^Due today/ }) })
+    .filter({ has: page.getByRole("heading", { name: /^Today/ }) })
 
 /** A root task with two subtasks, one done, due today and tagged. */
 async function seedStarted(page: Page) {

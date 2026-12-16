@@ -30,7 +30,7 @@ test("A task line says the scheduled date and the due date apart, in the same wo
   await newUser(page)
   const api = await userApi(page)
   const parent = await api.create("/tasks/", { title: "Move house" })
-  // Due today, so the day page's Due today band shows it as well.
+  // Due today, so the day page's Today band shows it as well.
   await api.create("/tasks/", {
     title: "Book the van",
     parent_id: parent.id,
@@ -52,7 +52,7 @@ test("A task line says the scheduled date and the due date apart, in the same wo
   await page.goto("/")
   const dayLine = page
     .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^Due today/ }) })
+    .filter({ has: page.getByRole("heading", { name: /^Today/ }) })
     .locator("div")
     .filter({ has: page.getByRole("link", { name: "Book the van" }) })
     // The outermost match is the row; the rest are its own lines.
