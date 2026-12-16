@@ -132,6 +132,135 @@ def test_narrows_by_overdue(client: TestClient, db: Session) -> None:
     assert _titles(result) == ["Overdue"]
 
 
+def test_narrows_by_a_scheduled_date_range(client: TestClient, db: Session) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    create_task_record(
+        client,
+        owner,
+        "Planned yesterday",
+        project_id=project_id,
+        scheduled_date=str(YESTERDAY),
+    )
+    create_task_record(
+        client,
+        owner,
+        "Planned tomorrow",
+        project_id=project_id,
+        scheduled_date=str(TOMORROW),
+    )
+    create_task_record(
+        client,
+        owner,
+        "Planned in three days",
+        project_id=project_id,
+        scheduled_date=str(IN_THREE_DAYS),
+    )
+    # Due in range, planned for no day: the due date is never read here.
+    create_task_record(
+        client, owner, "Only due", project_id=project_id, due_date=str(TOMORROW)
+    )
+    headers = bot_headers(client, owner, project_ids=[project_id])
+    caller = caller_for(db, headers)
+
+    result = search_tasks_body(
+        db, caller, scheduled_from="today", scheduled_to="tomorrow"
+    )
+    assert _titles(result) == ["Planned tomorrow"]
+
+    # Both ends are inclusive, and either end can be left open.
+    from_only = search_tasks_body(db, caller, scheduled_from="tomorrow")
+    assert sorted(_titles(from_only)) == ["Planned in three days", "Planned tomorrow"]
+    to_only = search_tasks_body(db, caller, scheduled_to=str(YESTERDAY))
+    assert _titles(to_only) == ["Planned yesterday"]
+
+
+def test_narrows_to_unscheduled_tasks(client: TestClient, db: Session) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    create_task_record(
+        client, owner, "Planned", project_id=project_id, scheduled_date=str(TODAY)
+    )
+    create_task_record(
+        client, owner, "Due but unplanned", project_id=project_id, due_date=str(TODAY)
+    )
+    create_task_record(client, owner, "Neither", project_id=project_id)
+    headers = bot_headers(client, owner, project_ids=[project_id])
+    caller = caller_for(db, headers)
+
+    result = search_tasks_body(db, caller, unscheduled=True)
+    assert sorted(_titles(result)) == ["Due but unplanned", "Neither"]
+
+
+def test_scheduled_filters_combine_with_the_due_date_filters(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    create_task_record(
+        client,
+        owner,
+        "Overdue, unplanned",
+        project_id=project_id,
+        due_date=str(YESTERDAY),
+    )
+    create_task_record(
+        client,
+        owner,
+        "Overdue, planned today",
+        project_id=project_id,
+        due_date=str(YESTERDAY),
+        scheduled_date=str(TODAY),
+    )
+    create_task_record(
+        client,
+        owner,
+        "Due tomorrow, planned today",
+        project_id=project_id,
+        due_date=str(TOMORROW),
+        scheduled_date=str(TODAY),
+        priority="P1",
+    )
+    headers = bot_headers(client, owner, project_ids=[project_id])
+    caller = caller_for(db, headers)
+
+    assert _titles(search_tasks_body(db, caller, overdue=True, unscheduled=True)) == [
+        "Overdue, unplanned"
+    ]
+    assert _titles(
+        search_tasks_body(
+            db, caller, scheduled_from="today", scheduled_to="today", overdue=True
+        )
+    ) == ["Overdue, planned today"]
+    assert _titles(
+        search_tasks_body(
+            db,
+            caller,
+            scheduled_from="today",
+            due_after="today",
+            priority=TaskPriority.P1,
+        )
+    ) == ["Due tomorrow, planned today"]
+    # Unplanned and planned today at once: nothing can be both.
+    assert search_tasks_body(db, caller, unscheduled=True, scheduled_from="today") == {
+        "tasks": [],
+        "count": 0,
+    }
+
+
+def test_an_invalid_scheduled_date_bound_is_refused(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    headers = bot_headers(client, owner, project_ids=[project_id])
+    caller = caller_for(db, headers)
+
+    with pytest.raises(ToolError) as exc_info:
+        search_tasks_body(db, caller, scheduled_to="next week")
+    assert "invalid_date" in str(exc_info.value)
+
+
 def test_narrows_by_parent_task_id(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
@@ -524,6 +653,30 @@ def test_sort_by_priority_both_directions(client: TestClient, db: Session) -> No
         db, caller, sort=TaskSort.PRIORITY, order=SortOrder.DESC
     )
     assert _titles(reversed_) == ["Low", "High"]
+
+
+def test_sort_by_scheduled_date_puts_unplanned_tasks_last_both_ways(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    create_task_record(client, owner, "Unplanned", project_id=project_id)
+    create_task_record(
+        client, owner, "Later", project_id=project_id, scheduled_date=str(TOMORROW)
+    )
+    create_task_record(
+        client, owner, "Sooner", project_id=project_id, scheduled_date=str(YESTERDAY)
+    )
+    headers = bot_headers(client, owner, project_ids=[project_id])
+    caller = caller_for(db, headers)
+
+    natural = search_tasks_body(db, caller, sort=TaskSort.SCHEDULED_DATE)
+    assert _titles(natural) == ["Sooner", "Later", "Unplanned"]
+
+    reversed_ = search_tasks_body(
+        db, caller, sort=TaskSort.SCHEDULED_DATE, order=SortOrder.DESC
+    )
+    assert _titles(reversed_) == ["Later", "Sooner", "Unplanned"]
 
 
 # Compact lines, the total, and truncation
