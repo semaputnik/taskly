@@ -87,7 +87,7 @@ test("Schedule for today on the day page rolls a slipped plan and commits an ove
       page
         .getByRole("listitem")
         .filter({ hasText: title })
-        .filter({ hasText: /set the scheduled date to/i }),
+        .filter({ hasText: /Changed the scheduled date of/ }),
     ).toHaveCount(1)
   }
 })
