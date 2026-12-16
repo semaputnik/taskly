@@ -126,15 +126,24 @@ export function useTaskUpdate(task: TaskPublic) {
 
 /**
  * Planning a task for today from its line (FR-06.16): the ordinary update
- * of its scheduled date, said by nothing but the line itself, which then
- * reads the new plan. Only a failure raises a notice. A scheduled date never
- * asks for a recurring task's scope, so no prompt is needed.
+ * of its scheduled date, with no visible notice: the line, re-read with the
+ * new plan, is the receipt. A screen reader, which cannot see the line
+ * change, hears `announcement` from a polite live region the line renders.
+ * Only a failure raises a notice. A scheduled date never asks for a
+ * recurring task's scope, so no prompt is needed. `schedule` resolves to
+ * whether it was saved.
  */
 export function useScheduleForToday(task: TaskPublic) {
   const { run, isPending } = useWrites()
-  const schedule = (today: string) =>
-    run((report) => updateTask(report, task, { scheduled_date: today }))
-  return { schedule, isPending }
+  const [announcement, setAnnouncement] = useState("")
+  const schedule = async (today: string): Promise<boolean> => {
+    const outcome = await run((report) =>
+      updateTask(report, task, { scheduled_date: today }),
+    )
+    if (outcome.saved) setAnnouncement(`Scheduled ${task.title} for today`)
+    return outcome.saved
+  }
+  return { schedule, isPending, announcement }
 }
 
 /**

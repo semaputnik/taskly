@@ -1,4 +1,5 @@
 import { Link as RouterLink } from "@tanstack/react-router"
+import { useRef } from "react"
 import {
   CalendarDays,
   CornerDownRight,
@@ -122,6 +123,13 @@ export function CompactTaskRow({
   const today = isoDay(new Date())
   const { facts, project } = metaLine(task, { today, projectName })
   const offerToday = !readOnly && canScheduleForToday(task, today)
+  const scheduling = useScheduleForToday(task)
+  // The button goes once the plan is today, so the title holds the
+  // keyboard's place on the line rather than letting it fall to the page.
+  const titleRef = useRef<HTMLAnchorElement>(null)
+  const scheduleForToday = async () => {
+    if (await scheduling.schedule(today)) titleRef.current?.focus()
+  }
 
   const late = facts.some((fact) => fact.kind === "due" && fact.tone === "late")
 
@@ -189,6 +197,7 @@ export function CompactTaskRow({
             </span>
           ) : (
             <RouterLink
+              ref={titleRef}
               {...recordLink("task", task.id)}
               className={cn(
                 "focus-visible:ring-ring/50 min-w-0 truncate rounded-sm leading-snug font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]",
@@ -205,7 +214,13 @@ export function CompactTaskRow({
             {facts.map((fact, index) => (
               <Fact key={`${fact.kind}-${index}`} fact={fact} />
             ))}
-            {offerToday && <ScheduleForToday task={task} today={today} />}
+            {offerToday && (
+              <ScheduleForToday
+                title={task.title}
+                pending={scheduling.isPending}
+                onSchedule={() => void scheduleForToday()}
+              />
+            )}
             {project && (
               // Last and at the far right. When the line is too narrow for it
               // beside the facts it drops to a line of its own, still at the
@@ -221,6 +236,12 @@ export function CompactTaskRow({
               </span>
             )}
           </div>
+        )}
+        {/* Kept outside the button, which is gone once the plan is today. */}
+        {!readOnly && (
+          <output aria-live="polite" className="sr-only">
+            {scheduling.announcement}
+          </output>
         )}
       </div>
     </Line>
@@ -255,23 +276,27 @@ export function Fact({ fact }: { fact: MetaFact }) {
  * a quiet text action at the end of the facts, set a weight up as the one
  * thing on the line that acts. Its name carries the task's title, so a
  * screen reader's list of buttons tells the lines apart. It saves at once
- * and says nothing: the line, re-read, is the receipt.
+ * with no visible notice: the line, re-read, is the receipt; the line's
+ * live region says it to a screen reader, and focus moves to the title.
  */
 function ScheduleForToday({
-  task,
-  today,
+  title,
+  pending,
+  onSchedule,
 }: {
-  task: TaskPublic
-  today: string
+  title: string
+  pending: boolean
+  onSchedule: () => void
 }) {
-  const { schedule, isPending } = useScheduleForToday(task)
   return (
     <button
       type="button"
-      onClick={() => void schedule(today)}
-      disabled={isPending}
-      aria-label={`Schedule for today: ${task.title}`}
-      className="focus-visible:ring-ring/50 text-ink-2 hover:text-ink rounded-sm font-medium whitespace-nowrap underline-offset-[3px] outline-none hover:underline focus-visible:ring-[3px] disabled:opacity-50 pointer-coarse:-my-3.5 pointer-coarse:py-3.5"
+      onClick={onSchedule}
+      disabled={pending}
+      aria-label={`Schedule for today: ${title}`}
+      // A 24px target on a fine pointer and 44px on a coarse one, pulled
+      // back by a negative margin so the line keeps its height.
+      className="focus-visible:ring-ring/50 text-ink-2 hover:text-ink -my-1 rounded-sm py-1 font-medium whitespace-nowrap underline-offset-[3px] outline-none hover:underline focus-visible:ring-[3px] disabled:pointer-events-none disabled:opacity-40 pointer-coarse:-my-3.5 pointer-coarse:py-3.5"
     >
       Schedule for today
     </button>

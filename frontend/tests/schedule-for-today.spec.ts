@@ -74,6 +74,13 @@ test("Schedule for today on the day page rolls a slipped plan and commits an ove
   await scheduleButton(page, "Pay the rent").focus()
   await page.keyboard.press("Enter")
   await expect(scheduleButton(page, "Pay the rent")).toHaveCount(0)
+  // The reader keeps their place on the line, and hears what happened.
+  await expect(
+    late.getByRole("link", { name: "Pay the rent", exact: true }),
+  ).toBeFocused()
+  await expect(late.getByRole("status")).toHaveText(
+    "Scheduled Pay the rent for today",
+  )
   await expect(late).toContainText("Yesterday")
   await expect(
     late.getByText("Scheduled:", { exact: true }).locator(".."),
