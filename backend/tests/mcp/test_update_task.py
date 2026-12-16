@@ -33,6 +33,7 @@ from tests.utils.accounts import (
     create_recurring_task,
     create_task_record,
     create_user_headers,
+    get_task_record,
     my_id,
 )
 from tests.utils.mcp import ToolError as ProtocolToolError
@@ -45,12 +46,6 @@ TODAY = date.today().isoformat()
 # `update_task` writes, so every test needs the one permission that lets a
 # bot user do it at all, alongside whatever scope the test is about.
 UPDATE_ONLY = {"update_tasks": True}
-
-
-def _get(client: TestClient, headers: dict[str, str], task_id: str) -> dict:
-    r = client.get(f"{API}/tasks/{task_id}", headers=headers)
-    assert r.status_code == 200, r.text
-    return r.json()
 
 
 def _patch(
@@ -243,7 +238,9 @@ def test_clearing_the_assignee_is_refused(client: TestClient, db: Session) -> No
     )
     assert "invalid_argument" in message
     assert "always has an assignee" in message
-    assert _get(client, owner, task["id"])["assignee_id"] == my_id(client, owner)
+    assert get_task_record(client, owner, task["id"])["assignee_id"] == my_id(
+        client, owner
+    )
 
 
 def test_clearing_the_assignee_over_the_protocol_is_refused(
@@ -266,7 +263,9 @@ def test_clearing_the_assignee_over_the_protocol_is_refused(
         raise AssertionError("expected a refusal")
     except ProtocolToolError as exc:
         assert "assignee" in exc.message
-    assert _get(client, owner, task["id"])["assignee_id"] == my_id(client, owner)
+    assert get_task_record(client, owner, task["id"])["assignee_id"] == my_id(
+        client, owner
+    )
 
 
 def test_sending_a_value_and_clearing_the_same_field_is_refused(
@@ -351,7 +350,7 @@ def test_moving_between_open_statuses_leaves_subtasks_alone(
 
     result = update_task_body(db, caller, task_id=root["id"], status=TaskStatus.WAITING)
     assert result["status"] == "waiting"
-    assert _get(client, owner, sub["id"])["status"] == "todo"
+    assert get_task_record(client, owner, sub["id"])["status"] == "todo"
 
 
 # --- Recurrence: the due-date scope, reopening the latest occurrence --------
@@ -979,7 +978,7 @@ def test_sending_a_scheduled_date_and_clearing_it_at_once_is_refused(
     )
     assert "invalid_argument" in message
     assert "scheduled_date" in message
-    assert _get(client, owner, task["id"])["scheduled_date"] == "2026-03-01"
+    assert get_task_record(client, owner, task["id"])["scheduled_date"] == "2026-03-01"
 
 
 def test_clearing_the_scheduled_date_over_the_protocol(
@@ -1002,7 +1001,7 @@ def test_clearing_the_scheduled_date_over_the_protocol(
         {"task_id": task["id"], "clear": ["scheduled_date"]},
     )
 
-    assert _get(client, owner, task["id"])["scheduled_date"] is None
+    assert get_task_record(client, owner, task["id"])["scheduled_date"] is None
 
 
 def test_a_null_scheduled_date_is_refused_rather_than_read_as_clear(
@@ -1029,7 +1028,7 @@ def test_a_null_scheduled_date_is_refused_rather_than_read_as_clear(
         assert "invalid_argument" in exc.message
         assert "scheduled_date" in exc.message
         assert "null" in exc.message
-    assert _get(client, owner, task["id"])["scheduled_date"] == "2026-03-01"
+    assert get_task_record(client, owner, task["id"])["scheduled_date"] == "2026-03-01"
 
 
 def _refusal_for(db: Session, headers: dict[str, str], task_id: str, field: str) -> str:
@@ -1055,7 +1054,7 @@ def test_without_the_write_grant_scheduling_is_refused_as_a_due_date_change(
 
     assert "permission_not_granted" in scheduled
     assert scheduled == due
-    assert _get(client, owner, task["id"])["scheduled_date"] is None
+    assert get_task_record(client, owner, task["id"])["scheduled_date"] is None
 
 
 def test_outside_scope_scheduling_is_refused_as_a_due_date_change(
@@ -1074,4 +1073,4 @@ def test_outside_scope_scheduling_is_refused_as_a_due_date_change(
 
     assert "outside_scope" in scheduled
     assert scheduled == due
-    assert _get(client, owner, task["id"])["scheduled_date"] is None
+    assert get_task_record(client, owner, task["id"])["scheduled_date"] is None

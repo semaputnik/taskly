@@ -124,6 +124,20 @@ def create_task_record(
     return task
 
 
+def get_task_record(
+    client: TestClient, headers: dict[str, str], task_id: str
+) -> dict[str, Any]:
+    """
+    A task as the API shows it to `headers`, asserting the read succeeds. A
+    test that expects the read to fail (a 404 after a delete, say) calls
+    `client.get` itself and asserts the status it expects.
+    """
+    r = client.get(f"{API}/tasks/{task_id}", headers=headers)
+    assert r.status_code == 200, r.text
+    task: dict[str, Any] = r.json()
+    return task
+
+
 def create_task_tree(
     client: TestClient,
     headers: dict[str, str],

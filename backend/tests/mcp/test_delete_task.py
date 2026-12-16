@@ -7,8 +7,6 @@ Exercised against `delete_task_body` directly (#302) — see
 itself is still tested.
 """
 
-from typing import Any
-
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
@@ -19,6 +17,7 @@ from tests.utils.accounts import (
     create_project,
     create_task_record,
     create_user_headers,
+    get_task_record,
 )
 from tests.utils.mcp import bot_headers
 from tests.utils.mcp_body import caller_for, refusal_message
@@ -28,10 +27,6 @@ API = settings.API_V1_STR
 # `delete_task` writes, so every test needs the one permission that lets a
 # bot user delete a task at all, alongside whatever scope the test is about.
 DELETE_ONLY = {"delete_tasks": True}
-
-
-def _get(client: TestClient, headers: dict[str, str], task_id: str) -> Any:
-    return client.get(f"{API}/tasks/{task_id}", headers=headers)
 
 
 # --- No subtasks: the id is enough -------------------------------------------
@@ -52,7 +47,7 @@ def test_deleting_a_task_with_no_subtasks_needs_only_its_id(
 
     assert result["deleted"] is True
     assert result["title"] == "Scrap it"
-    assert _get(client, owner, task["id"]).status_code == 404
+    assert client.get(f"{API}/tasks/{task['id']}", headers=owner).status_code == 404
 
 
 def test_a_short_id_prefix_resolves(client: TestClient, db: Session) -> None:
@@ -66,7 +61,7 @@ def test_a_short_id_prefix_resolves(client: TestClient, db: Session) -> None:
 
     result = delete_task_body(db, caller, task_id=task["id"][:8])
     assert result["deleted"] is True
-    assert _get(client, owner, task["id"]).status_code == 404
+    assert client.get(f"{API}/tasks/{task['id']}", headers=owner).status_code == 404
 
 
 # --- Subtasks: the directive required, the refusal names them --------------
@@ -90,8 +85,8 @@ def test_deleting_a_parent_with_subtasks_is_refused_naming_them(
     assert child["id"][:8] in message
     assert "delete_subtasks" in message
 
-    assert _get(client, owner, root["id"]).status_code == 200
-    assert _get(client, owner, child["id"]).status_code == 200
+    get_task_record(client, owner, root["id"])
+    get_task_record(client, owner, child["id"])
 
 
 def test_the_refusal_lists_several_subtasks_a_comma_cannot_split(
@@ -157,9 +152,11 @@ def test_confirming_delete_subtasks_takes_the_whole_subtree_down(
     result = delete_task_body(db, caller, task_id=root["id"], delete_subtasks=True)
 
     assert result["deleted"] is True
-    assert _get(client, owner, root["id"]).status_code == 404
-    assert _get(client, owner, child["id"]).status_code == 404
-    assert _get(client, owner, grandchild["id"]).status_code == 404
+    assert client.get(f"{API}/tasks/{root['id']}", headers=owner).status_code == 404
+    assert client.get(f"{API}/tasks/{child['id']}", headers=owner).status_code == 404
+    assert (
+        client.get(f"{API}/tasks/{grandchild['id']}", headers=owner).status_code == 404
+    )
 
 
 # --- Refusals: permission, scope, archive ------------------------------------
@@ -178,7 +175,7 @@ def test_without_delete_tasks_permission_is_refused_by_name(
     assert "permission_not_granted" in message
     assert "delete tasks" in message
 
-    assert _get(client, owner, task["id"]).status_code == 200
+    get_task_record(client, owner, task["id"])
 
 
 def test_outside_scope_is_refused_by_name(client: TestClient, db: Session) -> None:
@@ -208,4 +205,4 @@ def test_the_archive_refuses_a_delete(client: TestClient, db: Session) -> None:
     message = refusal_message(delete_task_body, db, caller, task_id=task["id"])
     assert "project_archived" in message
 
-    assert _get(client, owner, task["id"]).status_code == 200
+    get_task_record(client, owner, task["id"])

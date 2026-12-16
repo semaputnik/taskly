@@ -22,6 +22,7 @@ from tests.utils.accounts import (
     create_recurring_task,
     create_task_record,
     create_user_headers,
+    get_task_record,
 )
 from tests.utils.mcp import bot_headers
 from tests.utils.mcp_body import caller_for, refusal_message
@@ -31,12 +32,6 @@ API = settings.API_V1_STR
 # `complete_task` writes, so every test needs the one permission that lets a
 # bot user close a task at all, alongside whatever scope the test is about.
 COMPLETE_ONLY = {"update_tasks": True}
-
-
-def _get(client: TestClient, headers: dict[str, str], task_id: str) -> dict[str, Any]:
-    r = client.get(f"{API}/tasks/{task_id}", headers=headers)
-    assert r.status_code == 200, r.text
-    return r.json()
 
 
 def _comments(client: TestClient, headers: dict[str, str], task_id: str) -> list[Any]:
@@ -113,7 +108,7 @@ def test_closing_a_parent_with_open_subtasks_is_refused_naming_them(
     assert child["id"][:8] in message
     assert "complete" in message
     assert "leave_uncompleted" in message
-    assert _get(client, owner, root["id"])["status"] == "todo"
+    assert get_task_record(client, owner, root["id"])["status"] == "todo"
 
 
 def test_the_refusal_lists_several_open_subtasks_a_comma_cannot_split(
@@ -159,7 +154,7 @@ def test_answering_complete_closes_the_subtasks_too(
     )
 
     assert result["status"] == "done"
-    assert _get(client, owner, child["id"])["status"] == "done"
+    assert get_task_record(client, owner, child["id"])["status"] == "done"
 
 
 def test_answering_leave_uncompleted_leaves_them_as_they_were(
@@ -181,7 +176,7 @@ def test_answering_leave_uncompleted_leaves_them_as_they_were(
     )
 
     assert result["status"] == "done"
-    assert _get(client, owner, child["id"])["status"] == "waiting"
+    assert get_task_record(client, owner, child["id"])["status"] == "waiting"
 
 
 # --- Already done: a no-op, said plainly -------------------------------------
@@ -344,7 +339,7 @@ def test_a_comment_without_the_grant_is_refused_by_name_before_anything_closes(
     assert "permission_not_granted" in message
     assert "add comments" in message
 
-    assert _get(client, owner, task["id"])["status"] == "todo"
+    assert get_task_record(client, owner, task["id"])["status"] == "todo"
     assert _comments(client, owner, task["id"]) == []
 
 
