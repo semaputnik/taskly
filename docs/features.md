@@ -446,6 +446,20 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   leaves a dot on the add control, which then reads "Add a task, draft kept";
   the dot goes when the task is created or the words are cleared; the day page and the task list
   carry no capture line of their own on a phone.
+- **FR-06.16** A task line on the dashboard and the task list (and in the
+  project, tag and bot-user columns, which share the line; not a subtask's
+  line in a task's column, nor an archived project's) offers
+  "Schedule for today" on an open task whose scheduled date has passed, and
+  on one whose due date has passed and which is not already scheduled for
+  today (an overdue task scheduled for a later day still offers it). It is
+  a button reached from the keyboard, its name naming the task. One click
+  sets the scheduled date to today through the ordinary task update: no
+  confirmation and no notice, and the change is recorded in the activity log
+  like any other scheduled-date change. The task then keeps its band
+  (FR-06.11): an overdue task stays in Overdue, its line now reading the
+  plan as today, and a slipped plan stays in Today without "scheduled N days
+  ago"; either way the button is gone. No other quick reschedule
+  (tomorrow, next week) is offered.
 
 ### F-07. REST API
 
