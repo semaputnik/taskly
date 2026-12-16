@@ -125,6 +125,19 @@ export function useTaskUpdate(task: TaskPublic) {
 }
 
 /**
+ * Planning a task for today from its line (FR-06.16): the ordinary update
+ * of its scheduled date, said by nothing but the line itself, which then
+ * reads the new plan. Only a failure raises a notice. A scheduled date never
+ * asks for a recurring task's scope, so no prompt is needed.
+ */
+export function useScheduleForToday(task: TaskPublic) {
+  const { run, isPending } = useWrites()
+  const schedule = (today: string) =>
+    run((report) => updateTask(report, task, { scheduled_date: today }))
+  return { schedule, isPending }
+}
+
+/**
  * Moving one task to a status, from whichever control asked.
  *
  * Moving to done is the one move the API may refuse and ask about: a task
