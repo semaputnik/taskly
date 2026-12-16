@@ -733,6 +733,40 @@ def test_truncated_result_reports_the_total_and_a_filter_to_narrow_with(
     assert result["narrow_with"] == "project"
 
 
+def test_a_truncated_result_can_name_the_scheduled_range_to_narrow_with(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner, name="Work")
+    for i in range(2):
+        create_task_record(
+            client,
+            owner,
+            f"Task {i}",
+            project_id=project_id,
+            priority="P1",
+            due_date=str(TOMORROW),
+            tags=["ci"],
+        )
+    headers = bot_headers(client, owner, project_ids=[project_id])
+    caller = caller_for(db, headers)
+
+    # Every filter ahead of the scheduled range in the hint's order is set.
+    result = search_tasks_body(
+        db,
+        caller,
+        project="Work",
+        status=[TaskStatus.TODO],
+        assignee=SearchAssignee.OWNER,
+        tag="ci",
+        priority=TaskPriority.P1,
+        due_after="today",
+        limit=1,
+    )
+    assert result["truncated"] is True
+    assert result["narrow_with"] == "scheduled_from or scheduled_to"
+
+
 def test_a_complete_result_is_not_marked_truncated(
     client: TestClient, db: Session
 ) -> None:
