@@ -526,14 +526,18 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   - **Dates.** A date argument takes an ISO date, `today`, `tomorrow`, or a
     count of days ahead prefixed with `+` and suffixed with `d` (e.g.
     `+3d`), resolved against the server's own date — the caller's clock is
-    not this installation's.
+    not this installation's. This holds for the due date and the scheduled
+    date alike (`create_task`, `update_task`, `search_tasks`); every tool
+    that takes or reports both describes the difference — the due date is
+    the hard deadline, the scheduled date is the owner's plan (ADR-0017) —
+    and neither ever moves the other.
   - **Nulls.** An argument sent as JSON `null` is refused outright, never
     read as absent: "absent means leave alone, null means clear" is a
     distinction a model and a transport both lose, so a later tool's
     `clear` convention (naming the fields to empty) can mean something.
   - **Lists.** A tool that returns several tasks answers with compact
-    lines — id, status, priority, due date, title, project, tags, subtask
-    counts — never full records (`get_task`, FR-07.9's sibling tools, and
+    lines — id, status, priority, due date, scheduled date, title, project,
+    tags, subtask counts — never full records (`get_task`, FR-07.9's sibling tools, and
     the tools that write answer in full). The total the filters matched is
     always reported; a page that did not hold all of them says so and
     names one filter still free to narrow with.
@@ -545,9 +549,15 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
     the same layer the REST API uses.
 - **FR-07.11** `search_tasks` is the task list's own narrowing (F-06), read
   as one call: title text, project, status, assignee, tag, priority, a due
-  date range, overdue-ness and parent task, combined so a task is listed
-  only if it satisfies every filter set, ordered by the task list's own
-  sorts in either direction. `assignee` takes `self`, `owner`, `any_bot`
+  date range (`due_after`, `due_before`), overdue-ness, a scheduled date
+  range (`scheduled_from`, `scheduled_to`, both ends inclusive), having no
+  scheduled date (`unscheduled`) and parent task, combined so a task is
+  listed only if it satisfies every filter set (so `unscheduled` with a
+  scheduled range matches nothing), ordered by the task list's own sorts in
+  either direction — `scheduled_date` among them, soonest first by default,
+  tasks with no scheduled date last in either direction. The due-date
+  filters never read the scheduled date, and the scheduled-date filters
+  never read the due date. `assignee` takes `self`, `owner`, `any_bot`
   or `any` (`self`/`owner` resolved to ids server-side; there is no
   `nobody`, since every task has an assignee, FR-01.6); `preset`
   offers `ready_for_me` (to do, on this bot user), `my_overdue` and
@@ -560,7 +570,7 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   is never listed, whatever the bot's scope says (FR-05.13).
 - **FR-07.12** `get_task` reads one task whole, in one call rather than
   three: the full record `GET /tasks/{id}` returns — title, description,
-  status, priority, due date, project, tags, assignee, reporter,
+  status, priority, due date, scheduled date, project, tags, assignee, reporter,
   recurrence, when it was filed, and its subtask counts, a subtask's own
   project being its root task's (FR-02.4) and a task in Review a bot user
   handed over reporting the hand-over (ADR-0008) — plus, each only when
@@ -579,7 +589,8 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   permission to do it (`app.models.BotPermissions`'s own rule).
 - **FR-07.14** `create_task` files a task, a subtask, or the first
   occurrence of a recurring series, with a title, a description, a due
-  date, a priority, tags and an assignee in one call, through the same
+  date, a scheduled date (`scheduled_date`, independent of the due date
+  and allowed after it), a priority, tags and an assignee in one call, through the same
   route (`POST /tasks`) and the same rules: a task left without a
   `project` lands in the Inbox, which has to be in the bot user's scope
   like any other project (FR-05.4); naming `parent_task_id` makes a
@@ -599,8 +610,8 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
 - **FR-07.15** `update_task` changes a task through the same route (`PATCH
   /tasks/{id}`) and the same rules, annotated idempotent and returning the
   updated task in full. `title`, `description`, `priority`, `due_date`,
-  `project`, `assignee`, `status`, `tags` and `recurrence` can each be
-  changed on their own, omitting a field leaves it alone, and `tags`
+  `scheduled_date`, `project`, `assignee`, `status`, `tags` and
+  `recurrence` can each be changed on their own, omitting a field leaves it alone, and `tags`
   replaces the task's tags wholesale, as the REST API has it. `status` here
   reaches only the open statuses (FR-01.4): moving a task to `done` is
   refused, naming `complete_task` (#257) as the tool that closes one, which
@@ -608,7 +619,10 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   statuses never touches a task's subtasks. Moving the due date of the open
   occurrence of a recurring task needs `due_date_scope` (FR-01.17–FR-01.19)
   to say which of the series moves with it, refused without one and refused
-  where there is no series to reschedule; reopening an earlier occurrence
+  where there is no series to reschedule. Changing the scheduled date is a
+  plain edit even on a recurring occurrence: it takes no scope argument,
+  never shifts the series, and leaves the due date alone, as moving the due
+  date leaves the scheduled date alone; reopening an earlier occurrence
   than the latest is refused, naming it (FR-01.16). `recurrence` (FR-01.13)
   is a different act from that: it starts the task recurring, changes its
   schedule, or — named in `clear` instead, following that one convention
@@ -626,8 +640,8 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   `create_task`'s does (FR-01.7, FR-08.21); the reporter is reached by no
   argument here either (FR-01.29); the assignee can be changed but not
   cleared (FR-01.6), and naming it in `clear` is refused. `description`,
-  `due_date`, `priority` and `recurrence` are the only fields an explicit
-  `clear` list can empty — naming a field there that was also sent a value
+  `due_date`, `scheduled_date`, `priority` and `recurrence` are the only
+  fields an explicit `clear` list can empty — naming a field there that was also sent a value
   is refused,
   and so, server-wide, is any argument sent as JSON `null` (FR-07.10's own
   rule): omission is the only way every other field here is left alone.
