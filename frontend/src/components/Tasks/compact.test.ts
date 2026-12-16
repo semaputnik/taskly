@@ -529,15 +529,15 @@ describe("the Schedule for today button", () => {
   })
 
   test("shows on an overdue task planned for a later day", () => {
-    expect(shows({ due_date: "2026-09-17", scheduled_date: "2026-09-21" })).toBe(
-      true,
-    )
+    expect(
+      shows({ due_date: "2026-09-17", scheduled_date: "2026-09-21" }),
+    ).toBe(true)
   })
 
   test("hides on an overdue task already planned for today", () => {
-    expect(shows({ due_date: "2026-09-17", scheduled_date: "2026-09-18" })).toBe(
-      false,
-    )
+    expect(
+      shows({ due_date: "2026-09-17", scheduled_date: "2026-09-18" }),
+    ).toBe(false)
   })
 
   test("hides on a plan still to come", () => {
@@ -556,7 +556,11 @@ describe("the Schedule for today button", () => {
 
   test("hides on a done task, however late", () => {
     expect(
-      shows({ status: "done", due_date: "2026-09-01", scheduled_date: "2026-09-02" }),
+      shows({
+        status: "done",
+        due_date: "2026-09-01",
+        scheduled_date: "2026-09-02",
+      }),
     ).toBe(false)
   })
 })
