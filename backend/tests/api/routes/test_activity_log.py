@@ -152,7 +152,9 @@ def test_a_bot_users_scheduled_date_change_is_logged_as_its_own(
     bot = create_bot_user(
         client, headers, project_ids=[project["id"]], permissions=ALL_PERMISSIONS
     )
-    task = create_task_record(client, headers, "Plan the trip", project_id=project["id"])
+    task = create_task_record(
+        client, headers, "Plan the trip", project_id=project["id"]
+    )
     seen = _log(client, headers)
 
     _patch(
