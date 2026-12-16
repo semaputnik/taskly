@@ -393,20 +393,30 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   anywhere the task stays on screen is not announced.
 - **FR-06.10** A user whose tasks are all Done is told so, and pointed at the
   activity log — not told that they have no tasks.
-- **FR-06.11** The dashboard's date bands — Overdue, Due today, This week —
-  take every open status except Waiting, Backlog included: a due date counts
-  whatever the task's status. The bands are not narrowed to the user as
-  assignee. Waiting tasks have no band of their own: they are read on the
-  Tasks page.
+- **FR-06.11** The dashboard's date bands are Overdue, Today and Next 3
+  days, read from both of a task's dates (ADR-0017). Overdue holds the
+  tasks whose due date has passed. Today holds the tasks scheduled for today
+  or an earlier day (a plan that slipped rolls forward, its line reading
+  "scheduled N days ago") and the tasks due today, scheduled or not. Next 3
+  days holds the tasks scheduled for, or due on, one of the next three days.
+  A task appears once, in the highest band it qualifies for: Overdue, then
+  Today, then Next 3 days. The bands take every open status except Waiting,
+  Backlog included: a date counts whatever the task's status. The bands are
+  not narrowed to the user as assignee. Waiting tasks have no band of their
+  own: they are read on the Tasks page. Overdue shows its first five tasks
+  and links to the task list narrowed to the whole band; Today and Next 3
+  days, which no single task-list filter matches, show every task they
+  hold. There is no "This week" band.
 - **FR-06.12** The dashboard opens with the date and one sentence of real
-  counts: how many tasks need the user today — those in Overdue and Due
-  today — and how many changes their bot users made since the user's last
+  counts: how many tasks need the user today — those in Overdue and Today
+  — and how many changes their bot users made since the user's last
   visit. A visit is one browser tab's session, counted from the last time the
   dashboard was read on that device; a first visit counts every change the
   bot users have made. When the bot users have changed nothing, the
-  sentence says that instead of counting a zero. When nothing is overdue or
-  due today, the dashboard says so in a sentence instead of drawing the
-  bands. The dashboard's Changes preview lists the bot users' changes only;
+  sentence says that instead of counting a zero. When Overdue and Today are
+  both empty, the dashboard says so in a sentence instead of drawing those
+  bands, and still shows Next 3 days when it holds anything. The dashboard's
+  Changes preview lists the bot users' changes only;
   the user's own changes in the same window are folded into one line at its
   end that opens the activity log narrowed to the user.
 - **FR-06.13** Wherever a task line is shown, its meta line names the
