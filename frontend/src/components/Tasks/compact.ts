@@ -123,6 +123,16 @@ export function describeScheduled(
 }
 
 /**
+ * The warning's words: on a line, where the fact stands on its own, and
+ * beside a task's Scheduled field, where the row's label already says what
+ * is after the due date.
+ */
+export const SCHEDULED_AFTER_DUE = {
+  line: "Scheduled after due",
+  field: "After the due date",
+} as const
+
+/**
  * Whether an open task is planned for a day after its deadline: allowed, and
  * worth a warning on its line and in its own view. A finished task's plan no
  * longer matters, so it is never warned about. Both are `YYYY-MM-DD`, which
@@ -243,7 +253,7 @@ export function metaLine(
     facts.push({ kind: "due", ...describeDue(task.due_date, today, { done }) })
   }
   if (scheduledAfterDue(task)) {
-    facts.push({ kind: "afterDue", text: "Scheduled after due" })
+    facts.push({ kind: "afterDue", text: SCHEDULED_AFTER_DUE.line })
   }
   if (task.recurrence) {
     facts.push({

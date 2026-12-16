@@ -95,7 +95,10 @@ function SubtaskLine({
   const late = facts.some((fact) => fact.kind === "due" && fact.tone === "late")
 
   return (
-    <li className="border-rule grid min-h-9 grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-3 border-b py-px">
+    // The facts take at most a little over half the line and wrap within
+    // it, so a late plan, a late deadline and a warning never squeeze the
+    // title to nothing in a narrow column.
+    <li className="border-rule grid min-h-9 grid-cols-[18px_minmax(0,1fr)_fit-content(55%)] items-center gap-3 border-b py-px">
       <span className="flex">
         <CompleteTask asMark late={late} task={task} />
       </span>
@@ -110,7 +113,7 @@ function SubtaskLine({
         {task.title}
       </button>
       {facts.length > 0 && (
-        <span className="text-ink-3 flex min-w-0 items-center gap-3 text-[12.5px]">
+        <span className="text-ink-3 flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-0.5 text-[12.5px]">
           {facts.map((fact) => (
             <Fact key={fact.kind} fact={fact} />
           ))}

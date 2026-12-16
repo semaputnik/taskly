@@ -32,7 +32,7 @@ import { formatDateTime } from "@/lib/dates"
 import { projectsQuery } from "@/lib/serverState"
 import { cn } from "@/lib/utils"
 import { AssigneeSelect, assigneeFormValue, toAssigneeId } from "./assignee"
-import { scheduledAfterDue } from "./compact"
+import { SCHEDULED_AFTER_DUE, scheduledAfterDue } from "./compact"
 import type { TaskFields } from "./draft"
 import { PriorityOption, PriorityValue } from "./priority"
 import {
@@ -159,7 +159,7 @@ export function TaskPropertyRows({
         {scheduledAfterDue({ ...fields, status }) && (
           <span className="text-ink-2 flex shrink-0 items-center gap-1 text-[13px]">
             <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-            After the due date
+            {SCHEDULED_AFTER_DUE.field}
           </span>
         )}
       </PropertyRow>
