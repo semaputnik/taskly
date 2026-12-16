@@ -53,6 +53,9 @@ test("Schedule for today on the day page rolls a slipped plan and commits an ove
   await seed(page)
   await page.goto("/")
 
+  // Read once the lines are drawn, so an absent button is really absent.
+  await expect(scheduleButton(page, "Check the summary")).toBeVisible()
+  await expect(scheduleButton(page, "Pay the rent")).toBeVisible()
   await expect(scheduleButton(page, "Renew the passport")).toHaveCount(0)
   await expect(scheduleButton(page, "Book the dentist")).toHaveCount(0)
 
@@ -84,7 +87,7 @@ test("Schedule for today on the day page rolls a slipped plan and commits an ove
       page
         .getByRole("listitem")
         .filter({ hasText: title })
-        .filter({ hasText: /scheduled/i }),
+        .filter({ hasText: /set the scheduled date to/i }),
     ).toHaveCount(1)
   }
 })
@@ -93,6 +96,9 @@ test("Schedule for today works from the task list", async ({ page }) => {
   await seed(page)
   await page.goto("/tasks")
 
+  // Read once the lines are drawn, so an absent button is really absent.
+  await expect(scheduleButton(page, "Check the summary")).toBeVisible()
+  await expect(scheduleButton(page, "Pay the rent")).toBeVisible()
   await expect(scheduleButton(page, "Renew the passport")).toHaveCount(0)
   await expect(scheduleButton(page, "Book the dentist")).toHaveCount(0)
 
