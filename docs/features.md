@@ -853,7 +853,11 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
 - **FR-10.3** The log records every change, including:
   - Tasks:
     - a task is created
-    - a task is changed
+    - a task is changed: its title, description, due date, scheduled date,
+      priority, tags or recurrence, each with its value before and after.
+      Setting, moving and clearing the scheduled date are recorded like the
+      same changes to the due date, and read in the same words in the
+      activity log and in the task's activity panel
     - a task is completed (moved to Done)
     - a task is reopened (moved out of Done)
     - a task is moved between open statuses, with the status before and after
@@ -895,7 +899,8 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   Neither narrowing ever widens the log past the reader's own entries
   (FR-10.7).
 - **FR-10.9** One act over many tasks is one log entry naming what the act
-  did, not one entry per task it touched.
+  did, not one entry per task it touched. A batch that sets or clears the
+  scheduled date says so in its entry, as one that sets the due date does.
 - **FR-10.10** The log reads newest first, and can be turned to oldest
   first; the order lives in the URL beside the narrowings and the page, and
   the REST API's log accepts it.
