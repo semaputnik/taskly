@@ -1030,9 +1030,7 @@ def test_a_null_scheduled_date_is_refused_rather_than_read_as_clear(
     assert _get(client, owner, task["id"])["scheduled_date"] == "2026-03-01"
 
 
-def _refusal_for(
-    db: Session, headers: dict[str, str], task_id: str, field: str
-) -> str:
+def _refusal_for(db: Session, headers: dict[str, str], task_id: str, field: str) -> str:
     """The refusal one date change meets, worded exactly as the tool words it."""
     caller = caller_for(db, headers)
     with pytest.raises(ToolError) as exc_info:
