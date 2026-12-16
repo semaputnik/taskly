@@ -350,16 +350,26 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   its own place in the order; the day page, not the list, answers what is
   most pressing.
 - **FR-06.5** The task list has one view: task lines. A line shows the
-  status mark, the title, and beneath it the task's subtask progress, due
-  date, recurrence, tags and assignee (FR-06.13), with the project at the
-  end. There is no table view and no selection of several lines: a change to
-  many tasks at once is made by a bot user through the REST API's batch
-  endpoint, which stays (FR-10.9). A subtask line is indented under its root
-  task with a branch mark. A due day that has passed reads "Yesterday" and
-  then "N days late" up to 14 days late; further back it reads the date
-  in words ("due 3 Feb 2026"), still in the alert
-  colour. The same words are used on the dashboard, the task list, the task
-  column's subtask lines and everywhere else a task line is shown.
+  status mark, the title, and beneath it the task's subtask progress,
+  scheduled date, due date, recurrence, tags and assignee (FR-06.13), with
+  the project at the end. There is no table view and no selection of several
+  lines: a change to many tasks at once is made by a bot user through the
+  REST API's batch endpoint, which stays (FR-10.9). A subtask line is
+  indented under its root task with a branch mark. The scheduled date and
+  the due date are two separate items, so a plan is never mistaken for a
+  deadline (ADR-0017); a task with neither shows neither. The scheduled date
+  reads in the shared date words ("Today", "Tomorrow", a weekday within the
+  week, then the date); once passed it reads "scheduled yesterday", then
+  "scheduled N days ago" up to 14 days, and further back the date in words
+  ("scheduled 3 Feb 2026"), always in a neutral colour, never the alert
+  one. The due date is marked with a flag; a due day that has passed reads
+  "Yesterday" and then "N days late" up to 14 days late; further back it
+  reads the date in words ("due 3 Feb 2026"), and only a passed due date
+  takes the alert colour. When an open task is scheduled after its due date,
+  its line and its own view show a warning ("Scheduled after due"); this is
+  allowed and only said. A done task's dates read plainly as dates. The same
+  words are used on the dashboard, the task list, the task column's subtask
+  lines and everywhere else a task line is shown.
 - **FR-06.6** Priorities are told apart by colour as well as by name: P1 red,
   P2 amber/yellow, P3 blue, and P4 (or no priority) uncoloured. A compact row
   shows its task's priority as the colour of its completion checkbox.
