@@ -688,7 +688,7 @@ def render_task_rows(
 ) -> list[dict[str, Any]]:
     """
     `tasks` as a compact line each (spec #247): id, status, priority, due
-    date, title, project, tags and subtask counts — never a full record,
+    date, scheduled date, title, project, tags and subtask counts — never a full record,
     which only `get_task` and the tools that write return.
     """
     if not tasks:
@@ -716,6 +716,9 @@ def render_task_rows(
             "priority": task.priority.value if task.priority is not None else None,
             "due_date": task.due_date.isoformat()
             if task.due_date is not None
+            else None,
+            "scheduled_date": task.scheduled_date.isoformat()
+            if task.scheduled_date is not None
             else None,
             "title": task.title,
             "project": projects.get(project_id) if project_id is not None else None,

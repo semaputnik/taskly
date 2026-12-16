@@ -67,6 +67,7 @@ def test_get_task_answers_the_full_record(client: TestClient, db: Session) -> No
         description="The whole thing",
         priority="P2",
         due_date=DUE_DATE,
+        scheduled_date="2026-03-01",
         tags=["ci"],
     )
     headers = bot_headers(client, owner, project_ids=[project_id])
@@ -80,6 +81,7 @@ def test_get_task_answers_the_full_record(client: TestClient, db: Session) -> No
     assert result["status"] == "todo"
     assert result["priority"] == "P2"
     assert result["due_date"] == DUE_DATE
+    assert result["scheduled_date"] == "2026-03-01"
     assert result["project_id"] == project_id
     assert result["tags"] == ["ci"]
     assert result["created_at"] is not None
@@ -148,7 +150,9 @@ def test_include_subtasks_lists_direct_subtasks_as_compact_lines(
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, name="Work")
     root = create_task_record(client, owner, "Root", project_id=project_id)
-    create_task_record(client, owner, "Sub one", parent_id=root["id"])
+    create_task_record(
+        client, owner, "Sub one", parent_id=root["id"], scheduled_date="2026-03-01"
+    )
     sub_two = create_task_record(client, owner, "Sub two", parent_id=root["id"])
     r = client.patch(
         f"{API}/tasks/{sub_two['id']}", headers=owner, json={"status": "done"}
@@ -162,6 +166,9 @@ def test_include_subtasks_lists_direct_subtasks_as_compact_lines(
     assert set(subtasks) == {"Sub one", "Sub two"}
     assert subtasks["Sub one"]["status"] == "todo"
     assert subtasks["Sub two"]["status"] == "done"
+    # A subtask's plan is its own, and its line shows it.
+    assert subtasks["Sub one"]["scheduled_date"] == "2026-03-01"
+    assert subtasks["Sub two"]["scheduled_date"] is None
     # A subtask reports the root's project, like everywhere else (FR-02.4).
     assert subtasks["Sub one"]["project"] == "Work"
 

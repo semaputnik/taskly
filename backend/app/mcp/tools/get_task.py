@@ -42,9 +42,10 @@ def get_task(
     include_attachments: bool = False,
 ) -> dict[str, Any]:
     """
-    Read one task in full: title, description, status, priority, due date,
-    project, tags, assignee, reporter, recurrence, when it was filed, and its
-    subtask counts — the same record `GET /tasks/{id}` returns. A subtask
+    Read one task in full: title, description, status, priority, due date
+    (the hard deadline), scheduled date (the owner's plan for which day to do
+    it; neither date moves the other), project, tags, assignee, reporter,
+    recurrence, when it was filed, and its subtask counts — the same record `GET /tasks/{id}` returns. A subtask
     reports the project of its root task (FR-02.4); a task in Review that a
     bot user handed over reports the hand-over (ADR-0008).
 

@@ -539,6 +539,7 @@ def test_compact_row_shape_and_subtask_counts(client: TestClient, db: Session) -
         project_id=project_id,
         priority="P2",
         due_date=str(TOMORROW),
+        scheduled_date=str(TODAY),
         tags=["ci"],
     )
     sub = create_task_record(client, owner, "Sub", parent_id=root["id"])
@@ -554,6 +555,7 @@ def test_compact_row_shape_and_subtask_counts(client: TestClient, db: Session) -
         "status": "todo",
         "priority": "P2",
         "due_date": str(TOMORROW),
+        "scheduled_date": str(TODAY),
         "title": "Root",
         "project": "Work",
         "tags": ["ci"],
