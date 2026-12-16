@@ -10,15 +10,15 @@ import {
 } from "@/components/Tasks/CompactTaskRow"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
+import { dayBands, isClearDay, needYou } from "./bands"
 import { dayHeading, lede } from "./day"
-import { BANDS, botChangesQuery, dayQueries } from "./queries"
+import { botChangesQuery, dayQueries, overdueSearch } from "./queries"
 import { PREVIEW_ROWS, textLink } from "./shared"
 import { today } from "./when"
 
 /**
  * The top of the day page: the date, the sentence of what needs the reader,
- * and the date bands — Overdue, Due today and the line for the rest of the
- * week. Everything here is read straight off the page, with hairlines and
+ * and the date bands — Overdue, Today and Next 3 days. Everything here is read straight off the page, with hairlines and
  * whitespace for structure rather than frames.
  */
 
@@ -26,13 +26,12 @@ function useDay() {
   // One hook, so the requests run side by side and the page is drawn once
   // they have all answered: a band arriving on its own would push the rest
   // of the page down after first paint.
-  const [overdue, due, week, projects] = useSuspenseQueries({
+  const [byDue, byPlan, projects] = useSuspenseQueries({
     queries: dayQueries(),
   })
   return {
-    overdue: overdue.data,
-    due: due.data,
-    weekCount: week.data.count,
+    // The two parts overlap; `dayBands` shows each task once.
+    bands: dayBands([...byDue.data.data, ...byPlan.data.data], today()),
     projectNames: Object.fromEntries(
       projects.data.data.map((project) => [project.id, project.name]),
     ) as Record<string, string>,
@@ -75,7 +74,7 @@ export function DayPending() {
       <div className="mb-8 flex h-[1.45em] items-center">
         <Skeleton className="h-4 w-80 max-w-full" />
       </div>
-      {["Overdue", "Due today"].map((label) => (
+      {["Overdue", "Today"].map((label) => (
         <Band key={label} label={label} count={null}>
           {Array.from({ length: 2 }).map((_, index) => (
             <CompactTaskRowPending key={index} flush />
@@ -89,21 +88,25 @@ export function DayPending() {
 /**
  * One muted sentence of real counts — what needs the reader, and how many
  * changes their bot users made since the last visit — then the date bands.
- * When nothing is overdue or due, the page says so in a sentence rather than
- * drawing an empty box.
+ * When nothing is overdue or in Today, the page says so in a sentence rather
+ * than drawing empty boxes, and still shows what is coming up.
  */
 export function Day({ since }: { since: string | null }) {
-  const { overdue, due, weekCount, projectNames } = useDay()
+  const { bands, projectNames } = useDay()
   const { needs } = lede({
-    needYou: overdue.count + due.count,
+    needYou: needYou(bands),
     changes: 0,
     window: "visit",
   })
-  const clear = overdue.count === 0 && due.count === 0
+  const clear = isClearDay(bands)
+  // Overdue alone is cut to a preview: the task list can be narrowed to the
+  // whole of it. No one filter there holds Today or Next 3 days, so those
+  // are drawn whole rather than handing off to a list that is not them.
+  const overdue = bands.overdue.slice(0, PREVIEW_ROWS)
   // The column walks the bands in the order they are read: first.
   useRecordList(
     0,
-    [...overdue.data, ...due.data].map((task) => task.id),
+    [...overdue, ...bands.today, ...bands.next].map((task) => task.id),
   )
 
   return (
@@ -119,43 +122,34 @@ export function Day({ since }: { since: string | null }) {
 
       {clear ? (
         <p className="text-ink-2 mb-9">
-          Nothing is overdue or due today.{" "}
-          {weekCount > 0 ? (
-            <WeekLink count={weekCount} inline />
-          ) : (
-            "Nothing is due in the next seven days either."
-          )}
+          Nothing is overdue or planned for today.
+          {bands.next.length === 0 &&
+            " Nothing is coming up in the next three days either."}
         </p>
       ) : (
         <>
-          {overdue.count > 0 && (
-            <Band label="Overdue" count={overdue.count} tone="late">
-              <Lines tasks={overdue.data} projectNames={projectNames} />
-              {overdue.count > PREVIEW_ROWS && (
+          {bands.overdue.length > 0 && (
+            <Band label="Overdue" count={bands.overdue.length} tone="late">
+              <Lines tasks={overdue} projectNames={projectNames} />
+              {bands.overdue.length > PREVIEW_ROWS && (
                 <BandMoreLink
-                  count={overdue.count - PREVIEW_ROWS}
-                  search={BANDS.overdue()}
+                  count={bands.overdue.length - PREVIEW_ROWS}
+                  search={overdueSearch()}
                 />
               )}
             </Band>
           )}
-          {due.count > 0 && (
-            <Band label="Due today" count={due.count}>
-              <Lines tasks={due.data} projectNames={projectNames} />
-              {due.count > PREVIEW_ROWS && (
-                <BandMoreLink
-                  count={due.count - PREVIEW_ROWS}
-                  search={BANDS.today()}
-                />
-              )}
+          {bands.today.length > 0 && (
+            <Band label="Today" count={bands.today.length}>
+              <Lines tasks={bands.today} projectNames={projectNames} />
             </Band>
-          )}
-          {weekCount > 0 && (
-            <p className="-mt-5 mb-9">
-              <WeekLink count={weekCount} />
-            </p>
           )}
         </>
+      )}
+      {bands.next.length > 0 && (
+        <Band label="Next 3 days" count={bands.next.length}>
+          <Lines tasks={bands.next} projectNames={projectNames} />
+        </Band>
       )}
     </>
   )
@@ -227,39 +221,6 @@ function BandMoreLink({
       className={cn(textLink, "text-ink-3 inline-block pt-2 text-[13px]")}
     >
       {count} more <span aria-hidden>→</span>
-    </RouterLink>
-  )
-}
-
-/** The rest of the week, as a count that opens the list narrowed to it. */
-function WeekLink({
-  count,
-  inline = false,
-}: {
-  count: number
-  inline?: boolean
-}) {
-  const tasks = count === 1 ? "task is" : "tasks are"
-  return (
-    <RouterLink
-      to="/tasks"
-      search={BANDS.week()}
-      className={cn(
-        textLink,
-        // Inside a sentence a link has to look like one before it is
-        // hovered; on a line of its own its place says it.
-        inline
-          ? "text-ink decoration-rule-strong underline hover:decoration-current"
-          : "text-ink-3 text-[13px]",
-      )}
-    >
-      {inline ? (
-        `${count} ${tasks} due later this week.`
-      ) : (
-        <>
-          {count} more due later this week <span aria-hidden>→</span>
-        </>
-      )}
     </RouterLink>
   )
 }

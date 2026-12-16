@@ -11,8 +11,8 @@ archive and scope checks are all that operation's own rules now, the same
 ones a human's `PATCH /tasks/{id}` goes through — neither a route function
 nor a route-private constant is imported here any more. This tool's own job
 is only to translate its MCP-style arguments (a project by name or id, an
-assignee as `self`, `owner` or an id, a due date read by
-`app.mcp.conventions.resolve_date`, an explicit `clear` naming the fields to
+assignee as `self`, `owner` or an id, a due date and a scheduled date read
+by `app.mcp.conventions.resolve_date`, an explicit `clear` naming the fields to
 empty) into the `TaskUpdate` that operation already takes, and to refuse
 `status: done` itself before the operation is ever called, pointing at
 `complete_task` — so `update` never delegates to `complete` from here.
@@ -38,7 +38,6 @@ from app import tasks
 from app.api.deps import Caller
 from app.mcp.conventions import (
     open_caller,
-    refusal,
     refuse,
     resolve_assignee,
     resolve_date,
@@ -55,7 +54,6 @@ from app.models import (
     TaskUpdate,
 )
 from app.read_models import task_publics
-from app.refusals import Refusal
 
 # What `clear` may name: every field a task can be emptied of, plus
 # `recurrence`, whose "empty" is not a blank value but the series stopping —
@@ -65,7 +63,9 @@ from app.refusals import Refusal
 # as a value it refuses), `project` cannot either (a task must belong to
 # one), and `tags` already has its own way to go empty — sending it as `[]`
 # — so neither joins this list.
-ClearableField = Literal["description", "due_date", "priority", "recurrence"]
+ClearableField = Literal[
+    "description", "due_date", "scheduled_date", "priority", "recurrence"
+]
 
 # Said when `clear` names `assignee` anyway. The protocol's own argument
 # validation refuses that before the body runs; the body says it too, for a
@@ -88,6 +88,7 @@ def update_task(
     priority: TaskPriority | None = None,
     due_date: str | None = None,
     due_date_scope: DueDateScope | None = None,
+    scheduled_date: str | None = None,
     assignee: str | None = None,
     status: TaskStatus | None = None,
     tags: list[TagName] | None = None,
@@ -97,8 +98,8 @@ def update_task(
     """
     Change a task that already exists: retitle it, rewrite its description,
     move it between open statuses or into another project, put it on
-    someone, replace its tags, move its due date, or start, change or stop
-    its recurrence — one call, any combination of fields, each one left
+    someone, replace its tags, move its due date or its scheduled date, or
+    start, change or stop its recurrence — one call, any combination of fields, each one left
     alone by leaving its argument out.
 
     Hand finished work over this way: move `status` to `review` and set
@@ -142,6 +143,14 @@ def update_task(
     difference explained, and a `due_date_scope` sent where there is no
     series to reschedule is refused as well.
 
+    `scheduled_date` takes the same date forms. The due date is the hard
+    deadline the work must be done by; the scheduled date is the owner's
+    plan, the day the work is meant to be done. They are independent: moving
+    or clearing one never moves or clears the other, and a task may be
+    scheduled after its due date. Planning an occurrence of a recurring task
+    is a plain edit: `scheduled_date` takes no scope, never shifts the
+    series, and `due_date_scope` is about the due date alone.
+
     `recurrence` changes the series itself — how often the task comes back —
     which is a different act from moving `due_date` with a `due_date_scope`:
     that moves where one occurrence falls without touching the schedule the
@@ -160,8 +169,8 @@ def update_task(
     subtask — can recur; each refused the same way `create_task`'s own
     recurrence is.
 
-    `description`, `due_date`, `priority` and `recurrence` are the only
-    fields an explicit `clear` can empty, by naming them; sending one of
+    `description`, `due_date`, `scheduled_date`, `priority` and
+    `recurrence` are the only fields an explicit `clear` can empty, by naming them; sending one of
     them a value and naming it in `clear` at once is refused. Clearing
     `recurrence` is how a task stops recurring — the occurrences after this
     one never come — whether or not it had a schedule to begin with.
@@ -182,6 +191,7 @@ def update_task(
             priority=priority,
             due_date=due_date,
             due_date_scope=due_date_scope,
+            scheduled_date=scheduled_date,
             assignee=assignee,
             status=status,
             tags=tags,
@@ -201,6 +211,7 @@ def update_task_body(
     priority: TaskPriority | None = None,
     due_date: str | None = None,
     due_date_scope: DueDateScope | None = None,
+    scheduled_date: str | None = None,
     assignee: str | None = None,
     status: TaskStatus | None = None,
     tags: list[TagName] | None = None,
@@ -215,6 +226,7 @@ def update_task_body(
         cleared,
         description=description,
         due_date=due_date,
+        scheduled_date=scheduled_date,
         priority=priority,
         recurrence=recurrence,
     )
@@ -226,61 +238,54 @@ def update_task_body(
             "belongs.",
         )
 
-    try:
-        resolved_id = resolve_task_id(session, caller, task_id)
-        fields: dict[str, Any] = {}
-        if title is not None:
-            fields["title"] = title
-        if description is not None:
-            fields["description"] = description
-        elif "description" in cleared:
-            fields["description"] = None
-        if due_date is not None:
-            fields["due_date"] = resolve_date(due_date)
-        elif "due_date" in cleared:
-            fields["due_date"] = None
-        if priority is not None:
-            fields["priority"] = priority
-        elif "priority" in cleared:
-            fields["priority"] = None
-        if project is not None:
-            fields["project_id"] = resolve_project_id(session, caller, project)
-        if assignee is not None:
-            fields["assignee_id"] = resolve_assignee(caller, assignee)
-        if status is not None:
-            fields["status"] = status
-        if tags is not None:
-            fields["tags"] = tags
-        if recurrence is not None:
-            fields["recurrence"] = recurrence
-        elif "recurrence" in cleared:
-            fields["recurrence"] = None
-        if due_date_scope is not None:
-            fields["due_date_scope"] = due_date_scope
+    resolved_id = resolve_task_id(session, caller, task_id)
+    fields: dict[str, Any] = {}
+    if title is not None:
+        fields["title"] = title
+    if description is not None:
+        fields["description"] = description
+    elif "description" in cleared:
+        fields["description"] = None
+    if due_date is not None:
+        fields["due_date"] = resolve_date(due_date)
+    elif "due_date" in cleared:
+        fields["due_date"] = None
+    if scheduled_date is not None:
+        fields["scheduled_date"] = resolve_date(scheduled_date)
+    elif "scheduled_date" in cleared:
+        fields["scheduled_date"] = None
+    if priority is not None:
+        fields["priority"] = priority
+    elif "priority" in cleared:
+        fields["priority"] = None
+    if project is not None:
+        fields["project_id"] = resolve_project_id(session, caller, project)
+    if assignee is not None:
+        fields["assignee_id"] = resolve_assignee(caller, assignee)
+    if status is not None:
+        fields["status"] = status
+    if tags is not None:
+        fields["tags"] = tags
+    if recurrence is not None:
+        fields["recurrence"] = recurrence
+    elif "recurrence" in cleared:
+        fields["recurrence"] = None
+    if due_date_scope is not None:
+        fields["due_date_scope"] = due_date_scope
 
-        task_in = TaskUpdate(**fields)
-        result = tasks.update(
-            session=session, caller=caller, task_id=resolved_id, task_in=task_in
-        )
-    except Refusal as exc:
-        raise refusal(exc) from exc
+    task_in = TaskUpdate(**fields)
+    result = tasks.update(
+        session=session, caller=caller, task_id=resolved_id, task_in=task_in
+    )
 
     # `status: done` is refused above, before the operation is ever called,
     # so `update` never delegates to `complete` on this path.
     assert isinstance(result, tasks.UpdateResult)
-    # `result.recurrence` is what `update` read *before* applying this
-    # request (`_check_recurrence_update`'s own `current`): still right for a
-    # call that left `recurrence` alone, but stale for one that just started,
-    # changed or stopped it — that one is read back from the database instead
-    # of trusted, the same way `app.api.routes.tasks.update_task` already
-    # does for a human's request.
     [public] = task_publics(
         session,
         [result.task],
         projects={result.task.id: result.project.id},
-        recurrences={}
-        if "recurrence" in task_in.model_fields_set
-        else {result.task.id: result.recurrence},
+        recurrences={result.task.id: result.recurrence},
     )
 
     return public.model_dump(mode="json")
@@ -291,6 +296,7 @@ def _refuse_conflicting_clears(
     *,
     description: str | None,
     due_date: str | None,
+    scheduled_date: str | None,
     priority: TaskPriority | None,
     recurrence: Recurrence | None,
 ) -> None:
@@ -301,6 +307,7 @@ def _refuse_conflicting_clears(
     sent = {
         "description": description is not None,
         "due_date": due_date is not None,
+        "scheduled_date": scheduled_date is not None,
         "priority": priority is not None,
         "recurrence": recurrence is not None,
     }

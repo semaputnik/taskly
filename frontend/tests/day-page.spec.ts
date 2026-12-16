@@ -16,13 +16,24 @@ const band = (page: Page, name: RegExp) =>
 
 async function seed(
   page: Page,
-  tasks: { title: string; status?: string; due_date?: string }[],
+  tasks: {
+    title: string
+    status?: string
+    due_date?: string
+    scheduled_date?: string
+  }[],
 ) {
   const api = await userApi(page)
   for (const task of tasks) await api.create("/tasks/", task)
 }
 
-test("The bands take every open status but Waiting, and the sentence counts them", async ({
+/** The day page's three date bands, together. */
+const dateBands = (page: Page) =>
+  page.locator("section").filter({
+    has: page.getByRole("heading", { name: /^(Overdue|Today|Next 3 days)/ }),
+  })
+
+test("The bands read both dates, take every open status but Waiting, and show each task once", async ({
   page,
 }) => {
   await newUser(page)
@@ -30,11 +41,18 @@ test("The bands take every open status but Waiting, and the sentence counts them
     { title: "Pay the rent", due_date: day(-2), status: "todo" },
     { title: "File the taxes", due_date: day(-1), status: "backlog" },
     { title: "Chase the plumber", due_date: day(-3), status: "waiting" },
+    // Late and planned for today: the missed deadline wins.
+    { title: "Renew the passport", due_date: day(-1), scheduled_date: day(0) },
     { title: "Order groceries", due_date: day(0), status: "in_progress" },
-    { title: "Check the summary", due_date: day(0), status: "review" },
+    // A plan that slipped rolls forward into Today.
+    { title: "Check the summary", scheduled_date: day(-2), status: "review" },
     { title: "Hear back today", due_date: day(0), status: "waiting" },
+    // Planned for today and due tomorrow: Today, not Next 3 days.
+    { title: "Draft the brief", scheduled_date: day(0), due_date: day(1) },
     { title: "Rewrite the copy", due_date: day(3) },
-    { title: "Book the dentist", due_date: day(5), status: "backlog" },
+    { title: "Book the dentist", scheduled_date: day(1), status: "backlog" },
+    { title: "Too far to plan", scheduled_date: day(4) },
+    { title: "Too far to be due", due_date: day(4) },
     { title: "Someday", due_date: day(20) },
   ])
   // A late task on a bot user, filed by the bot user itself: the bands are
@@ -59,37 +77,70 @@ test("The bands take every open status but Waiting, and the sentence counts them
   await page.goto("/")
 
   const overdue = band(page, /^Overdue/)
-  await expect(overdue.getByRole("heading")).toHaveText(/^Overdue\s*3$/)
+  await expect(overdue.getByRole("heading")).toHaveText(/^Overdue\s*4$/)
   await expect(overdue).toContainText("Answer the refund")
   await expect(overdue).toContainText("Pay the rent")
   // Backlog is open like any other status: its due date counts.
   await expect(overdue).toContainText("File the taxes")
+  await expect(overdue).toContainText("Renew the passport")
   await expect(overdue).not.toContainText("Chase the plumber")
 
-  const today = band(page, /^Due today/)
-  await expect(today.getByRole("heading")).toHaveText(/^Due today\s*2$/)
+  const today = band(page, /^Today/)
+  await expect(today.getByRole("heading")).toHaveText(/^Today\s*3$/)
   await expect(today).toContainText("Order groceries")
   await expect(today).toContainText("Check the summary")
+  await expect(today).toContainText("Draft the brief")
   await expect(today).not.toContainText("Hear back today")
+  // The slipped plan says how long ago it was planned, from its own line.
+  await expect(
+    today
+      .locator("div")
+      .filter({ has: page.getByRole("link", { name: "Check the summary" }) })
+      .first(),
+  ).toContainText("scheduled 2 days ago")
 
-  // Waiting has no band of its own on the day page.
+  const next = band(page, /^Next 3 days/)
+  await expect(next.getByRole("heading")).toHaveText(/^Next 3 days\s*2$/)
+  await expect(next).toContainText("Rewrite the copy")
+  await expect(next).toContainText("Book the dentist")
+
+  // Nothing past the third day, and no task in two bands.
+  const bands = dateBands(page)
+  await expect(bands).toHaveCount(3)
+  for (const title of [
+    "Too far to plan",
+    "Too far to be due",
+    "Someday",
+    "Chase the plumber",
+    "Hear back today",
+  ]) {
+    await expect(bands.getByRole("link", { name: title })).toHaveCount(0)
+  }
+  for (const title of [
+    "Answer the refund",
+    "Pay the rent",
+    "File the taxes",
+    "Renew the passport",
+    "Order groceries",
+    "Check the summary",
+    "Draft the brief",
+    "Rewrite the copy",
+    "Book the dentist",
+  ]) {
+    await expect(
+      bands.getByRole("link", { name: title, exact: true }),
+    ).toHaveCount(1)
+  }
+
+  // Waiting has no band of its own, and the week's band is gone.
   await expect(page.getByRole("heading", { name: /Waiting/ })).toHaveCount(0)
+  await expect(page.getByText(/This week|later this week/)).toHaveCount(0)
 
-  await expect(page.getByText("5 need you.")).toBeVisible()
+  await expect(page.getByText("7 need you.")).toBeVisible()
   // A first visit counts every change the bot users have made, and only
   // those: the reader's own seeding is not part of the count.
   await expect(
     page.getByText("Your bot users have made 1 change so far."),
-  ).toBeVisible()
-
-  const week = page.getByRole("link", { name: /2 more due later this week/ })
-  await expect(week).toBeVisible()
-  await week.click()
-  await expect(page).toHaveURL(/\/tasks/)
-  await expect(
-    page.getByRole("button", {
-      name: "Status: Backlog, To do, In progress, Review",
-    }),
   ).toBeVisible()
 })
 
@@ -118,20 +169,41 @@ test("A band too long to show hands off to the list narrowed the same way", asyn
   await expect(page.getByText("Late 7")).toBeVisible()
 })
 
-test("A clear day says so in a sentence, not an empty box", async ({
+test("A clear day says so in a sentence, and still shows what is coming up", async ({
   page,
 }) => {
   await newUser(page)
-  await seed(page, [{ title: "Rewrite the copy", due_date: day(2) }])
+  await seed(page, [
+    { title: "Rewrite the copy", due_date: day(2) },
+    { title: "Book the dentist", scheduled_date: day(3) },
+  ])
   await page.goto("/")
 
   await expect(page.getByText("Nothing needs you today.")).toBeVisible()
-  await expect(page.getByText("Nothing is overdue or due today.")).toBeVisible()
   await expect(
-    page.getByRole("link", { name: "1 task is due later this week." }),
+    page.getByText("Nothing is overdue or planned for today.", {
+      exact: true,
+    }),
   ).toBeVisible()
   await expect(page.getByRole("heading", { name: /^Overdue/ })).toHaveCount(0)
-  await expect(page.getByRole("heading", { name: /^Due today/ })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: /^Today/ })).toHaveCount(0)
+  const next = band(page, /^Next 3 days/)
+  await expect(next.getByRole("heading")).toHaveText(/^Next 3 days\s*2$/)
+  await expect(next).toContainText("Rewrite the copy")
+  await expect(next).toContainText("Book the dentist")
+})
+
+test("Nothing in the next three days is said too", async ({ page }) => {
+  await newUser(page)
+  await seed(page, [{ title: "Someday", due_date: day(4) }])
+  await page.goto("/")
+
+  await expect(
+    page.getByText(
+      "Nothing is overdue or planned for today. Nothing is coming up in the next three days either.",
+    ),
+  ).toBeVisible()
+  await expect(dateBands(page)).toHaveCount(0)
 })
 
 test("The next visit counts the bot users' changes since the last one", async ({
@@ -469,7 +541,7 @@ test.describe("on a phone", () => {
       (await locator.boundingBox())?.y ?? Number.NaN
     const date = await top(page.getByRole("heading", { level: 1 }))
     const overdue = await top(page.getByRole("heading", { name: /^Overdue/ }))
-    const today = await top(page.getByRole("heading", { name: /^Due today/ }))
+    const today = await top(page.getByRole("heading", { name: /^Today/ }))
     // The page carries no line on a phone: the bar's add control raises the
     // capture sheet instead (FR-06.15).
     await expect(

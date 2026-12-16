@@ -67,8 +67,12 @@ rather than re-deriving its own version of any of these rules:
   place below `app.api` nothing moved off it (#322): signing in is answered
   the same way whichever front door asks, and `app.api.deps` is itself one
   of the two front doors' own wiring, not a layer below either (`tests/
-  migrations/test_layering.py`). Every tool body's own `except` now reads
-  `Refusal` alone; only `open_caller`'s still reads `HTTPException` too.
+  migrations/test_layering.py`). Since #368 no tool body converts a
+  `Refusal` itself: `open_caller`, the shell every body runs inside, does it
+  once for all of them, beside its own `HTTPException` handling, so a body
+  lets the domain's `Refusal` through (and a body called directly raises it).
+  `name_tasks` is the one sentence a refusal uses to list the several tasks
+  standing in its way (`complete_task`, `delete_task`; #332).
 """
 
 import re
@@ -178,6 +182,13 @@ def open_caller(ctx: Context) -> Iterator[tuple[Session, Caller]]:
     unauthenticated call never reaches a tool body in the first place — the
     order a body validates its own arguments in never precedes that check,
     whichever side of this call it runs on.
+
+    It is also the one home of the refusal rule (#368): a domain `Refusal`
+    a tool body raises inside the `with` reaches the client as a `ToolError`
+    carrying the refusal's own sentence (`refusal`), so a body never converts
+    one itself and cannot forget to. A `ToolError` from an inline `refuse`
+    passes through untouched, and a body called directly, without this
+    shell, still raises the `Refusal` itself.
     """
     with Session(engine) as session:
         try:
@@ -185,7 +196,10 @@ def open_caller(ctx: Context) -> Iterator[tuple[Session, Caller]]:
             caller = get_mcp_caller(session, token)
         except HTTPException as exc:
             raise refusal(exc) from exc
-        yield session, caller
+        try:
+            yield session, caller
+        except Refusal as exc:
+            raise refusal(exc) from exc
 
 
 # Resolving by id or by name
@@ -272,6 +286,51 @@ def short_id(task_id: uuid.UUID) -> str:
     return task_id.hex[:8]
 
 
+# Two labels that carry a title are joined with this: a title can itself
+# contain a comma, so a comma would split one title into what reads as two
+# items (#301's follow-up). Shared by `resolve_task_id`'s ambiguous-prefix
+# candidates and `name_tasks`, the two lists of titled tasks a refusal prints.
+TITLE_SEPARATOR = "; "
+
+
+class NamedTask(Protocol):
+    """
+    A task as `name_tasks` lists it: an id and a title — a `Task` row, or the
+    `OpenSubtask`/`Subtask` an `app.refusals` payload carries. Read-only
+    properties for the same reason as `HasActor` below: frozen dataclasses
+    are never written back through here.
+    """
+
+    @property
+    def id(self) -> uuid.UUID: ...
+    @property
+    def title(self) -> str: ...
+
+
+def name_tasks(
+    lead: str,
+    noun: str,
+    tasks: Sequence[NamedTask],
+    instruction: str,
+    *,
+    aside: str = "",
+) -> str:
+    """
+    The one sentence a refusal uses to name the several tasks standing in its
+    way (#332): "<lead> <count> <noun>[s]<aside>: <short id> “<title>”; ….
+    <instruction>". `complete_task` names the open subtasks a close would
+    leave behind, `delete_task` the subtree a delete would take down; the
+    count, the plural, the label of each task and the separator between them
+    are decided here once rather than in each tool. `noun` is singular; an
+    `s` is added for any count but one. `aside` sits between the count and
+    the list, for a clause that says what would happen to them.
+    """
+    count = len(tasks)
+    listed = TITLE_SEPARATOR.join(f"{short_id(t.id)} “{t.title}”" for t in tasks)
+    plural = "" if count == 1 else "s"
+    return f"{lead} {count} {noun}{plural}{aside}: {listed}. {instruction}"
+
+
 def resolve_task_id(session: Session, caller: Caller, raw: str) -> uuid.UUID:
     """
     A task id, the way every tool that names one reads it: a full id, or the
@@ -317,7 +376,7 @@ def resolve_task_id(session: Session, caller: Caller, raw: str) -> uuid.UUID:
             candidates=candidates,
             noun="tasks",
             ambiguous_code="ambiguous_id",
-            separator="; ",
+            separator=TITLE_SEPARATOR,
         ),
         not_found=lambda: refuse("not_found", f"No task's id starts with “{raw}”."),
     )
@@ -463,17 +522,19 @@ def resolve_date(raw: str) -> date:
     A date, the way every tool that takes one reads it (spec #247): an ISO
     date, `today`, `tomorrow`, or `+<count>d`, resolved against the server's own
     date — the caller's clock is not this installation's, and a due date is
-    a date with no time of day.
+    a date with no time of day. A `+<count>d` that lands past the last
+    representable date, or whose count is too long to read, is as much not a
+    date as a malformed one (#372), and is refused the same way.
     """
     if raw == "today":
         return date.today()
     if raw == "tomorrow":
         return date.today() + timedelta(days=1)
-    if (plus_days := _PLUS_DAYS.fullmatch(raw)) is not None:
-        return date.today() + timedelta(days=int(plus_days.group(1)))
     try:
+        if (plus_days := _PLUS_DAYS.fullmatch(raw)) is not None:
+            return date.today() + timedelta(days=int(plus_days.group(1)))
         return date.fromisoformat(raw)
-    except ValueError:
+    except OverflowError, ValueError:
         refuse(
             "invalid_date",
             f"“{raw}” is not a date. Use an ISO date (YYYY-MM-DD), “today”, "
@@ -557,6 +618,10 @@ def _resolve_bot_id(session: Session, owner_id: uuid.UUID, raw: str) -> uuid.UUI
     )
 
 
+# Who acted, when the entry names a bot user the lookup cannot find (#334).
+UNRESOLVED_BOT_ACTOR = "a deleted bot user"
+
+
 def actor_label(bot: BotUserRef | None) -> str:
     """
     Who acted, read back the way every tool that names one renders it:
@@ -579,7 +644,7 @@ class HasActor(Protocol):
     column on `ActivityEntry` itself, or `list_completions`'s own `_Actor`
     dataclass, built from the same two fields off an entry it has already
     expanded away from. Exactly one of the two is ever set — never both,
-    never neither — the same invariant `actor_label_of` below asserts.
+    never neither (the table's own `activityentry_one_actor` check).
 
     Declared as read-only properties rather than plain attributes: a plain
     attribute in a `Protocol` asks a structural match to be read-*and*-write
@@ -602,16 +667,30 @@ def actor_label_of(actor: HasActor, bots: Mapping[uuid.UUID, BotUserRef]) -> str
     used to carry byte-identical four-line wrappers here, differing only in
     the annotated type of this argument (#321) — a review once read them as
     pure pass-throughs to `actor_label`, which they are not: reading an
-    actor down to a bot or the owner, and asserting a bot a completion names
-    is still there to be named (FR-08.19), is real work, done once rather
+    actor down to a bot or the owner, and degrading when a bot it names
+    cannot be found, is real work, done once rather
     than twice now that `HasActor` says in the type what both bodies already
     agreed on in the data.
+
+    A bot user the lookup cannot resolve reads as `UNRESOLVED_BOT_ACTOR`
+    rather than failing the page (#334): the entry records no name of its
+    own to fall back to, and one unreadable actor must not cost every other
+    row, the same reasoning `app.activity_details.to_public` follows for
+    unreadable details.
     """
     if actor.actor_id is not None:
         return actor_label(None)
-    assert actor.actor_bot_user_id is not None
-    bot = bots.get(actor.actor_bot_user_id)
-    assert bot is not None, "a bot user is kept, not removed, once it acted (FR-08.19)"
+    # A bot user is kept, not removed, once it acted (FR-08.19), so this
+    # lookup should always find it; should that invariant ever break (a row
+    # hard-deleted outside the soft-delete path, a data fix), the row still
+    # reads.
+    bot = (
+        bots.get(actor.actor_bot_user_id)
+        if actor.actor_bot_user_id is not None
+        else None
+    )
+    if bot is None:
+        return UNRESOLVED_BOT_ACTOR
     return actor_label(bot)
 
 
@@ -623,7 +702,7 @@ def render_task_rows(
 ) -> list[dict[str, Any]]:
     """
     `tasks` as a compact line each (spec #247): id, status, priority, due
-    date, title, project, tags and subtask counts — never a full record,
+    date, scheduled date, title, project, tags and subtask counts — never a full record,
     which only `get_task` and the tools that write return.
     """
     if not tasks:
@@ -651,6 +730,9 @@ def render_task_rows(
             "priority": task.priority.value if task.priority is not None else None,
             "due_date": task.due_date.isoformat()
             if task.due_date is not None
+            else None,
+            "scheduled_date": task.scheduled_date.isoformat()
+            if task.scheduled_date is not None
             else None,
             "title": task.title,
             "project": projects.get(project_id) if project_id is not None else None,

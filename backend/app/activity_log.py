@@ -47,6 +47,7 @@ from sqlmodel import Session, col, func, select
 from app import access, crud
 from app.activity_details import (
     DETAILS_CHANGES,
+    DETAILS_COMPLETED,
     DETAILS_PROJECT,
     DETAILS_STATUS,
     DETAILS_TASK_IDS,
@@ -75,21 +76,34 @@ from app.models import (
 # NULL rather than false. Under plain `=`, negating this to find the changes
 # would drop every such batch instead of keeping it.
 #
+# A batch written before statuses existed recorded `completed: true` and no
+# `status` (`DETAILS_COMPLETED`); it was a completion and counts as one
+# (#339). Where a row carries `status`, `status` alone decides. Every term
+# stays non-NULL for the same reason as above: `IS NULL` never yields NULL.
+#
 # This is one of three places that decide the same question (#321): this is
 # what the `kind=completed` filter narrows by; `app.mcp.tools.
 # search_activity._describe_batch_changes` decides whether the MCP tool
 # calls the same entry "completed"; `frontend/src/components/Activity/
 # entryWords.ts`'s own `describeBatch` decides it a third time for the web
 # UI. A shared constant cannot cross the Python/TypeScript line here (a
-# predicate is a function, not a schema the generated client carries) — see
-# `tests/app/test_batch_completion_rule.py` for the test that stands guard
-# over the two Python sites instead, and `entryWords.test.ts`'s own
-# `tasks_bulk_changed` cases for the third.
+# predicate is a function, not a schema the generated client carries). The
+# Python sites are registered in `app.activity_details.
+# BATCH_COMPLETION_SITES`, which `tests/app/test_batch_completion_rule.py`
+# derives from the source and holds to one answer, legacy rows included;
+# `entryWords.test.ts`'s own `tasks_bulk_changed` cases guard the third.
+_BATCH_CHANGES = col(ActivityEntry.details)[DETAILS_CHANGES]
 _BULK_COMPLETION = and_(
     col(ActivityEntry.action) == ActivityAction.TASKS_BULK_CHANGED,
-    col(ActivityEntry.details)[DETAILS_CHANGES][
-        DETAILS_STATUS
-    ].astext.is_not_distinct_from(TaskStatus.DONE.value),
+    or_(
+        _BATCH_CHANGES[DETAILS_STATUS].astext.is_not_distinct_from(
+            TaskStatus.DONE.value
+        ),
+        and_(
+            _BATCH_CHANGES[DETAILS_STATUS].astext.is_(None),
+            _BATCH_CHANGES[DETAILS_COMPLETED].astext.is_not_distinct_from("true"),
+        ),
+    ),
 )
 
 # Which actions each kind gathers. Every action belongs to exactly one kind:

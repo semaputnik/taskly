@@ -58,12 +58,13 @@ class TaskSort(StrEnum):
     How a task list can be ordered, and which way round each one naturally
     runs when the request names no direction (FR-06.4).
 
-    Due date means soonest first and priority means P1 first, because that is
-    the work to reach for. Creation means newest first, because the reason to
+    Due date and scheduled date mean soonest first and priority means P1
+    first, because that is the work to reach for. Creation means newest first, because the reason to
     order by it is to see what has just arrived.
     """
 
     DUE_DATE = "due_date"
+    SCHEDULED_DATE = "scheduled_date"
     PRIORITY = "priority"
     CREATED_AT = "created_at"
 
@@ -88,6 +89,7 @@ class TaskBulkUpdate(SQLModel):
     subtasks: SubtaskCompletion | None = None
     priority: TaskPriority | None = None
     due_date: date | None = None
+    scheduled_date: date | None = None
     project_id: uuid.UUID | None = None
     # As in `TaskUpdate`: `null` is refused.
     assignee_id: uuid.UUID | None = None
@@ -159,6 +161,12 @@ class TaskQuery(SQLModel):
     # filter leaves done out on its own. Narrowing further, to particular open
     # statuses, is the status filter's business.
     overdue: bool = False
+    # The same inclusive range over the scheduled date, the day the task is
+    # planned for. The due-date filters above never read it.
+    scheduled_from: date | None = None
+    scheduled_to: date | None = None
+    # Tasks planned for no day: the owner's way to find what is still to plan.
+    unscheduled: bool = False
     # Which side of the archive to list: live work by default, or only the
     # tasks of archived projects when the archive is asked for explicitly
     # (FR-05.14). Never both at once, so an archived task cannot slip into an
@@ -292,7 +300,10 @@ class TaskBase(SQLModel):
     description: str | None = Field(default=None, max_length=2000)
     # Date only, no time of day: storing a timestamp would let timezone
     # conversion shift the date the user actually picked.
+    # The due date is the hard deadline; the scheduled date is the day the
+    # work is planned for. Neither ever moves the other (ADR-0017).
     due_date: date | None = None
+    scheduled_date: date | None = None
     priority: TaskPriority | None = None
 
 
@@ -316,6 +327,9 @@ class TaskUpdate(SQLModel):
     title: str | None = Field(default=None, max_length=255)
     description: str | None = Field(default=None, max_length=2000)
     due_date: date | None = None
+    # A plain edit even on a recurring occurrence: `due_date_scope` is about
+    # the due date only.
+    scheduled_date: date | None = None
     priority: TaskPriority | None = None
     project_id: uuid.UUID | None = None
     # The owner's id, or the id of one of the owner's bot users (FR-01.7).

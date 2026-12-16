@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, type Page, test } from "@playwright/test"
 import { newUser, userApi } from "./utils/account"
 import { botColumn, botLine, createBotInColumn, openBot } from "./utils/bots"
 import { randomEmail } from "./utils/random"
@@ -288,6 +288,153 @@ test("A bot's scope is narrowed and the bot is deleted from the Bots page", asyn
   await expect(
     page.getByRole("listitem").filter({ hasText: "Draft the invoice notes" }),
   ).toContainText("Docs agent")
+})
+
+/**
+ * A bot user scoped to Docs, Billing and Support, open in its column, with
+ * every scope save held before it reaches the server until the test lets it
+ * through or refuses it, so saves can be made to overlap (issue #371).
+ */
+async function botWithHeldSaves(page: Page) {
+  await newUser(page)
+  const api = await userApi(page)
+  for (const name of ["Docs", "Billing", "Support"]) {
+    await api.create("/projects/", { name })
+  }
+
+  await page.goto("/bots")
+  await createBotInColumn(page, {
+    name: "Sorting agent",
+    projects: ["Docs", "Billing", "Support"],
+  })
+  const botId = new URL(page.url()).searchParams.get("bot")
+  expect(botId).not.toBeNull()
+
+  const held: ((answer: "save" | "refuse") => void)[] = []
+  await page.route(`**/api/v1/bot-users/${botId}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback()
+    const answer = await new Promise<"save" | "refuse">((resolve) =>
+      held.push(resolve),
+    )
+    if (answer === "save") return route.continue()
+    return route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "The server is busy" }),
+    })
+  })
+  // Answer the nth save and wait until it has come back and the bot record
+  // it makes stale has been read again, so the saves reach the server in the
+  // order they were made and each refetch lands before the next answer.
+  const answer = async (nth: number, how: "save" | "refuse" = "save") => {
+    await expect.poll(() => held.length).toBeGreaterThanOrEqual(nth)
+    const refetched = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/bot-users/${botId}`) &&
+        response.request().method() === "GET",
+    )
+    held[nth - 1](how)
+    await refetched
+  }
+
+  const panel = botColumn(page, "Sorting agent")
+  // Project ids in no particular order, so scopes compare as sets.
+  const projectIds = async (names: string[]) => {
+    const projects = (await (await api.get("/projects/")).json()).data as {
+      id: string
+      name: string
+    }[]
+    return names.map((name) => projects.find((p) => p.name === name)?.id).sort()
+  }
+  const grantedProjects = async () =>
+    [
+      ...(await (await api.get(`/bot-users/${botId}`)).json()).scope
+        .project_ids,
+    ].sort()
+  return {
+    panel,
+    answer,
+    projectIds,
+    grantedProjects,
+    // What the server holds, read from the bot record the panel was given.
+    reach: panel.getByRole("group", { name: "Reach" }),
+    docs: panel.getByRole("checkbox", { name: "Docs" }),
+    billing: panel.getByRole("checkbox", { name: "Billing" }),
+    support: panel.getByRole("checkbox", { name: "Support" }),
+  }
+}
+
+test("Unticking projects quickly keeps them unticked while saves are in flight", async ({
+  page,
+}) => {
+  // Issue #371: the bot record refetched after one save landed while a later
+  // save was still on its way, put the older scope back on screen, and the
+  // next tick re-granted a project the owner had just taken away.
+  const {
+    panel,
+    answer,
+    projectIds,
+    grantedProjects,
+    reach,
+    docs,
+    billing,
+    support,
+  } = await botWithHeldSaves(page)
+  await expect(reach).toContainText("Docs")
+
+  await docs.click()
+  await billing.click()
+  await expect(docs).not.toBeChecked()
+  await expect(billing).not.toBeChecked()
+
+  // The first save lands; the refetch it triggers brings the server's scope
+  // without Docs but still with Billing, whose save has not arrived yet.
+  await answer(1)
+  await expect(reach).not.toContainText("Docs")
+  await expect(reach).toContainText("Billing")
+  // The owner's tick stands while the later save is in flight.
+  await expect(billing).not.toBeChecked()
+  await expect(support).toBeChecked()
+  // And the next change is built from the owner's ticks, not the older
+  // scope: it must not grant Billing back.
+  const createTasks = panel.getByRole("checkbox", { name: "Create tasks" })
+  await createTasks.click()
+  await expect(createTasks).toBeChecked()
+
+  await answer(2)
+  await answer(3)
+  // Settled, the panel shows what the server holds: Support alone.
+  await expect(reach).not.toContainText("Billing")
+  await expect(reach).toContainText("Support · reads, creates")
+  await expect(docs).not.toBeChecked()
+  await expect(billing).not.toBeChecked()
+  await expect(support).toBeChecked()
+  await expect(createTasks).toBeChecked()
+  expect(await grantedProjects()).toEqual(await projectIds(["Support"]))
+})
+
+test("Once overlapping scope saves are all refused, the column shows the server's scope", async ({
+  page,
+}) => {
+  const { answer, projectIds, grantedProjects, reach, docs, billing, support } =
+    await botWithHeldSaves(page)
+  await expect(reach).toContainText("Docs")
+
+  await docs.click()
+  await billing.click()
+  await expect(docs).not.toBeChecked()
+  await expect(billing).not.toBeChecked()
+
+  // Both are refused. Neither refusal is the last change on its own, so only
+  // the server's scope, taken once nothing is in flight, puts Docs back.
+  await answer(1, "refuse")
+  await answer(2, "refuse")
+  await expect(docs).toBeChecked()
+  await expect(billing).toBeChecked()
+  await expect(support).toBeChecked()
+  expect(await grantedProjects()).toEqual(
+    await projectIds(["Docs", "Billing", "Support"]),
+  )
 })
 
 test("A deleted bot user is read-only in its column", async ({ page }) => {

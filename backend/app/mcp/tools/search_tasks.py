@@ -45,7 +45,6 @@ from app.mcp.conventions import (
     list_result,
     narrow_hint,
     open_caller,
-    refusal,
     refuse,
     render_task_rows,
     resolve_date,
@@ -55,7 +54,6 @@ from app.mcp.conventions import (
 )
 from app.mcp.server import mcp_server
 from app.models import SortOrder, TaskPriority, TaskQuery, TaskSort, TaskStatus
-from app.refusals import Refusal
 
 # The five statuses the task list itself ever shows (FR-06.8); `done` leaves
 # the list the moment a task reaches it (ADR-0006) and is never filtered for
@@ -112,6 +110,9 @@ def search_tasks(
     due_before: str | None = None,
     due_after: str | None = None,
     overdue: bool = False,
+    scheduled_from: str | None = None,
+    scheduled_to: str | None = None,
+    unscheduled: bool = False,
     parent_task_id: str | None = None,
     preset: SearchPreset | None = None,
     sort: TaskSort | None = None,
@@ -121,17 +122,25 @@ def search_tasks(
 ) -> dict[str, Any]:
     """
     Find tasks by title text, project, status, assignee, tag, priority, due
-    date, overdue-ness and parent task, ordered the way the task list orders
-    (`sort`/`order`), or by a ready-made `preset`. Combining filters narrows:
-    a task is listed only if it satisfies every one set.
+    date, overdue-ness, scheduled date and parent task, ordered the way the
+    task list orders (`sort`/`order`), or by a ready-made `preset`. Combining
+    filters narrows: a task is listed only if it satisfies every one set.
 
     `project` and `tag` take a name, case-insensitively, as well as an id.
     `parent_task_id` takes a full id or the short prefix a compact line's
-    own `id` prints. `due_before`/`due_after` take an ISO date, `today`,
-    `tomorrow`, or `+<count>d`, read against the server's date.
+    own `id` prints. `due_before`/`due_after` and `scheduled_from`/
+    `scheduled_to` take an ISO date, `today`, `tomorrow`, or `+<count>d`,
+    read against the server's date; both ends of each range are inclusive.
 
-    Results are compact lines — id, status, priority, due date, title,
-    project, tags, subtask counts — never full records; `get_task` reads
+    The due date is the hard deadline; the scheduled date is the owner's
+    plan, the day the work is meant to be done, and neither moves the other.
+    `due_before`, `due_after` and `overdue` read the due date alone;
+    `scheduled_from`, `scheduled_to` and `unscheduled` (tasks planned for no
+    day) read the scheduled date alone. `sort="scheduled_date"` runs soonest
+    first, and puts tasks planned for no day last in either direction.
+
+    Results are compact lines — id, status, priority, due date, scheduled
+    date, title, project, tags, subtask counts — never full records; `get_task` reads
     one in full. `count` is every task the filters matched, not only this
     page; a `truncated` answer names the one filter (`narrow_with`) still
     free to ask again with.
@@ -150,6 +159,9 @@ def search_tasks(
             due_before=due_before,
             due_after=due_after,
             overdue=overdue,
+            scheduled_from=scheduled_from,
+            scheduled_to=scheduled_to,
+            unscheduled=unscheduled,
             parent_task_id=parent_task_id,
             preset=preset,
             sort=sort,
@@ -173,6 +185,9 @@ def search_tasks_body(
     due_before: str | None = None,
     due_after: str | None = None,
     overdue: bool = False,
+    scheduled_from: str | None = None,
+    scheduled_to: str | None = None,
+    unscheduled: bool = False,
     parent_task_id: str | None = None,
     preset: SearchPreset | None = None,
     sort: TaskSort | None = None,
@@ -224,6 +239,12 @@ def search_tasks_body(
         )
         due_before_date = resolve_date(due_before) if due_before is not None else None
         due_after_date = resolve_date(due_after) if due_after is not None else None
+        scheduled_from_date = (
+            resolve_date(scheduled_from) if scheduled_from is not None else None
+        )
+        scheduled_to_date = (
+            resolve_date(scheduled_to) if scheduled_to is not None else None
+        )
         assignee_id, assigned_to_bots = _assignee_filters(assignee, caller)
 
         built_query = TaskQuery(
@@ -238,13 +259,14 @@ def search_tasks_body(
             due_from=due_after_date,
             due_to=due_before_date,
             overdue=overdue,
+            scheduled_from=scheduled_from_date,
+            scheduled_to=scheduled_to_date,
+            unscheduled=unscheduled,
             sort=sort,
             order=order,
             skip=offset,
             limit=limit,
         )
-    except Refusal as exc:
-        raise refusal(exc) from exc
     except ValidationError as exc:
         first = exc.errors()[0]
         field = ".".join(str(part) for part in first["loc"])
@@ -265,6 +287,10 @@ def search_tasks_body(
         ("tag", tag is not None),
         ("priority", priority is not None),
         ("due_before or due_after", due_before is not None or due_after is not None),
+        (
+            "scheduled_from or scheduled_to",
+            scheduled_from is not None or scheduled_to is not None or unscheduled,
+        ),
     )
     return list_result(rows, count=count, offset=offset, narrow_with=narrow_with)
 

@@ -27,7 +27,13 @@ from app import tasks
 from app.api import access
 from app.api.access import TaskAction
 from app.api.deps import Caller
-from app.mcp.conventions import open_caller, refusal, refuse, resolve_task_id, short_id
+from app.mcp.conventions import (
+    name_tasks,
+    open_caller,
+    refuse,
+    resolve_task_id,
+    short_id,
+)
 from app.mcp.server import mcp_server
 from app.models import CommentBody, SubtaskCompletion, TaskStatus, TaskUpdate
 from app.read_models import task_publics
@@ -88,11 +94,8 @@ def complete_task_body(
     comment: CommentBody | None = None,
 ) -> dict[str, Any]:
     """`complete_task`'s own body (#302): callable directly, with any session and any `Caller`, with no protocol in between."""
-    try:
-        resolved_id = resolve_task_id(session, caller, task_id)
-        resolved = access.get_task(session, caller, resolved_id, TaskAction.UPDATE)
-    except Refusal as exc:
-        raise refusal(exc) from exc
+    resolved_id = resolve_task_id(session, caller, task_id)
+    resolved = access.get_task(session, caller, resolved_id, TaskAction.UPDATE)
 
     task = resolved.task
     if task.status is TaskStatus.DONE and subtasks is not None:
@@ -113,16 +116,17 @@ def complete_task_body(
         )
     except Refusal as exc:
         if exc.code is not RefusalCode.TASK_HAS_UNCOMPLETED_SUBTASKS:
-            raise refusal(exc) from exc
+            raise
         assert isinstance(exc.payload, TaskHasUncompletedSubtasks)
-        open_subtasks = exc.payload.subtasks
-        listed = "; ".join(f"{short_id(t.id)} “{t.title}”" for t in open_subtasks)
-        count = len(open_subtasks)
         refuse(
             exc.code,
-            f"“{task.title}” has {count} open subtask{'' if count == 1 else 's'}: "
-            f'{listed}. Send `subtasks: "complete"` to close them too, or '
-            f'`subtasks: "leave_uncompleted"` to leave each where it is.',
+            name_tasks(
+                f"“{task.title}” has",
+                "open subtask",
+                exc.payload.subtasks,
+                'Send `subtasks: "complete"` to close them too, or '
+                '`subtasks: "leave_uncompleted"` to leave each where it is.',
+            ),
         )
 
     [public] = task_publics(

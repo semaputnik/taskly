@@ -346,21 +346,15 @@ def _batch_refusal(
     caller: Caller, action: TaskAction, access: TaskAccess
 ) -> TaskRefusal | None:
     task, project = access.task, access.project
-    if refusal := _bot_project_refusal(caller, project):
-        assert refusal.code is not None
-        return TaskRefusal(
-            task_id=task.id, code=refusal.code.value, message=refusal.message
-        )
-    if action.writes and project.is_archived:
-        return TaskRefusal(
-            task_id=task.id,
-            code=refusals.RefusalCode.PROJECT_ARCHIVED.value,
-            message=(
-                f"“{task.title}” is in the archived project “{project.name}”, "
-                "which is read-only."
-            ),
-        )
-    return None
+    refusal = _bot_project_refusal(caller, project)
+    if refusal is None and action.writes and project.is_archived:
+        refusal = refusals.task_in_archived_project(task, project)
+    if refusal is None:
+        return None
+    assert refusal.code is not None
+    return TaskRefusal(
+        task_id=task.id, code=refusal.code.value, message=refusal.message
+    )
 
 
 # Rows hanging off a task

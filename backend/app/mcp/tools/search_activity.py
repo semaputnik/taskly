@@ -45,6 +45,8 @@ from sqlmodel import Session
 
 from app import crud
 from app.activity_details import (
+    DETAILS_COMPLETED,
+    DETAILS_STATUS,
     ActivityDetailsPublic,
     AssigneeRef,
     AttachmentAddedDetailsPublic,
@@ -83,7 +85,6 @@ from app.mcp.conventions import (
     list_result,
     narrow_hint,
     open_caller,
-    refusal,
     resolve_actor,
     resolve_project_id,
     resolve_task_id,
@@ -93,12 +94,12 @@ from app.mcp.conventions import (
 )
 from app.mcp.server import mcp_server
 from app.models import (
+    ActivityEntityType,
     ActivityEntry,
     ActivityKind,
     ActivityOrder,
     TaskStatus,
 )
-from app.refusals import Refusal
 
 # How a status reads in a sentence, the backend's own copy of the web UI's
 # `STATUS_LABELS` (`frontend/src/components/Tasks/statuses.tsx`) — this tool
@@ -118,6 +119,7 @@ _FIELD_LABELS = {
     "title": "title",
     "description": "description",
     "due_date": "due date",
+    "scheduled_date": "scheduled date",
     "priority": "priority",
     "tags": "tags",
     "recurrence": "repeat",
@@ -181,7 +183,8 @@ def search_activity(
     Each result is one compact line: `at` (when), `actor` ("owner", or a bot
     user by name), `what` (one short phrase), and `subject` — the task,
     project or tag it happened to, with its id, or, for a batch, the
-    selection it acted on. `count` is every entry the filters matched, not
+    selection it acted on; `null` for a comment or attachment entry whose
+    recorded details cannot be read, rather than a guess at its task. `count` is every entry the filters matched, not
     only this page; a `truncated` answer names one filter (`narrow_with`)
     still free to narrow with.
     """
@@ -216,42 +219,37 @@ def search_activity_body(
     offset: int = 0,
 ) -> dict[str, Any]:
     """`search_activity`'s own body (#302): callable directly, with any session and any `Caller`, with no protocol in between."""
-    try:
-        resolved_task_id = (
-            resolve_task_id(session, caller, task_id) if task_id is not None else None
-        )
-        resolved_project_id = (
-            resolve_project_id(session, caller, project)
-            if project is not None
-            else None
-        )
-        actor_bot_user_id, by_bots, by_user = (
-            resolve_actor(session, caller, actor)
-            if actor is not None
-            else (None, False, False)
-        )
-        since_at = since_datetime(since) if since is not None else None
-        until_at = until_datetime(until) if until is not None else None
+    resolved_task_id = (
+        resolve_task_id(session, caller, task_id) if task_id is not None else None
+    )
+    resolved_project_id = (
+        resolve_project_id(session, caller, project) if project is not None else None
+    )
+    actor_bot_user_id, by_bots, by_user = (
+        resolve_actor(session, caller, actor)
+        if actor is not None
+        else (None, False, False)
+    )
+    since_at = since_datetime(since) if since is not None else None
+    until_at = until_datetime(until) if until is not None else None
 
-        page = read_activity(
-            session,
-            caller,
-            ActivityNarrowing(
-                kind=kind,
-                task_id=resolved_task_id,
-                project_id=resolved_project_id,
-                actor_bot_user_id=actor_bot_user_id,
-                by_bots=by_bots,
-                by_user=by_user,
-                since=since_at,
-                until=until_at,
-                order=order,
-                skip=offset,
-                limit=limit,
-            ),
-        )
-    except Refusal as exc:
-        raise refusal(exc) from exc
+    page = read_activity(
+        session,
+        caller,
+        ActivityNarrowing(
+            kind=kind,
+            task_id=resolved_task_id,
+            project_id=resolved_project_id,
+            actor_bot_user_id=actor_bot_user_id,
+            by_bots=by_bots,
+            by_user=by_user,
+            since=since_at,
+            until=until_at,
+            order=order,
+            skip=offset,
+            limit=limit,
+        ),
+    )
 
     rows = _rows(session, page.entries)
 
@@ -293,7 +291,9 @@ def _rows(session: Session, entries: Sequence[ActivityEntry]) -> list[dict[str, 
 # Subjects: the task, project, tag, or batch an entry is about
 
 
-def _subject(decoded: ActivityDetailsPublic, entry: ActivityEntry) -> dict[str, Any]:
+def _subject(
+    decoded: ActivityDetailsPublic, entry: ActivityEntry
+) -> dict[str, Any] | None:
     match decoded:
         # A batch deletion or restore names no task ids, only a count; a
         # bulk status change names them in `task_ids`. Either way the
@@ -345,14 +345,7 @@ def _subject(decoded: ActivityDetailsPublic, entry: ActivityEntry) -> dict[str, 
                 "name": decoded.name or "Untitled tag",
             }
         case UnrecognizedDetailsPublic():
-            # A row this module could not make sense of at all: the one
-            # thing it can still say is the entry's own id (`to_public`'s
-            # own degrade-one-line-not-the-page reasoning).
-            return {
-                "type": "task",
-                "id": short_id(entry.entity_id),
-                "title": "Untitled task",
-            }
+            return _unrecognized_subject(entry)
         case _:
             # Every task-shaped action but the three cases above: it names
             # one task, with a `title`.
@@ -361,6 +354,36 @@ def _subject(decoded: ActivityDetailsPublic, entry: ActivityEntry) -> dict[str, 
                 "id": short_id(entry.entity_id),
                 "title": decoded.title or "Untitled task",
             }
+
+
+def _unrecognized_subject(entry: ActivityEntry) -> dict[str, Any] | None:
+    """
+    The subject of a row whose `details` this module could not make sense
+    of at all (`to_public`'s own degrade-one-line-not-the-page reasoning,
+    #334). `entity_type` and `entity_id` are columns, reliable exactly when
+    the details are not, so a task, project or tag is still named as what
+    it is. A comment or attachment names its task only inside the details
+    that failed to decode, so it gets no subject rather than a guessed one:
+    its own id under `task` would be a handle to a task that does not exist.
+    The web UI's `entryWords.ts` drops the link for the same two.
+    """
+    match entry.entity_type:
+        case ActivityEntityType.TASK:
+            return {
+                "type": "task",
+                "id": short_id(entry.entity_id),
+                "title": "Untitled task",
+            }
+        case ActivityEntityType.PROJECT:
+            return {
+                "type": "project",
+                "id": str(entry.entity_id),
+                "name": "Untitled project",
+            }
+        case ActivityEntityType.TAG:
+            return {"type": "tag", "id": str(entry.entity_id), "name": "Untitled tag"}
+        case _:
+            return None
 
 
 # What happened: one short phrase per action, ported from the web UI's own
@@ -482,18 +505,26 @@ def _describe_batch_changes(changes: dict[str, Any]) -> str:
     entryWords.ts`'s own `describeBatch` uses (that file absorbed
     `ActivityDescription.tsx`'s copy in #300).
 
-    The `status == TaskStatus.DONE` test below is one of three places that
-    decide whether a batch counts as a completion (#321): `app.activity_log.
-    _BULK_COMPLETION` is what the log's own `kind=completed` filter narrows
-    by, and `describeBatch` decides the same thing a third time for the web
-    UI. See `_BULK_COMPLETION`'s own comment for why a shared constant
-    cannot cross the Python/TypeScript line, and
-    `tests/app/test_batch_completion_rule.py` for the test that keeps this
-    site and that one from disagreeing.
+    Its checks run in `describeBatch`'s order: first the pre-statuses
+    `completed` key (`DETAILS_COMPLETED`, "completed" or "reopened", #339),
+    then `status`.
+
+    Those two tests are one of three places that decide whether a batch
+    counts as a completion (#321): `app.activity_log._BULK_COMPLETION` is
+    what the log's own `kind=completed` filter narrows by, and
+    `describeBatch` decides the same thing a third time for the web UI. See
+    `_BULK_COMPLETION`'s own comment for why a shared constant cannot cross
+    the Python/TypeScript line. This site is registered in
+    `app.activity_details.BATCH_COMPLETION_SITES`, and
+    `tests/app/test_batch_completion_rule.py` keeps it and the filter from
+    disagreeing, over rows today's writer produces and over legacy ones.
     """
     said = []
-    if "status" in changes:
-        status = changes["status"]
+    # Batches from before statuses recorded `completed` instead (#339).
+    if DETAILS_COMPLETED in changes:
+        said.append("completed" if changes[DETAILS_COMPLETED] else "reopened")
+    if DETAILS_STATUS in changes:
+        status = changes[DETAILS_STATUS]
         said.append(
             "completed"
             if status == TaskStatus.DONE
@@ -505,6 +536,13 @@ def _describe_batch_changes(changes: dict[str, Any]) -> str:
     if "due_date" in changes:
         due_date = changes["due_date"]
         said.append(f"due {due_date}" if due_date else "due date cleared")
+    if "scheduled_date" in changes:
+        scheduled_date = changes["scheduled_date"]
+        said.append(
+            f"scheduled {scheduled_date}"
+            if scheduled_date
+            else "scheduled date cleared"
+        )
     project = changes.get("project")
     if project and project.get("name"):
         said.append(f"moved to {project['name']}")

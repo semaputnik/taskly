@@ -40,6 +40,10 @@ type Sort = NonNullable<TaskSearch["sort"]>
 /** Each order's name for the direction it runs in, natural first. */
 const ORDER_WORDS: Record<Sort, { asc: string; desc: string }> = {
   due_date: { asc: "Due soonest first", desc: "Due latest first" },
+  scheduled_date: {
+    asc: "Scheduled soonest first",
+    desc: "Scheduled latest first",
+  },
   priority: { asc: "Priority, P1 first", desc: "Priority, P4 first" },
   created_at: { asc: "Filed, oldest first", desc: "Filed, newest first" },
 }
@@ -91,17 +95,37 @@ export function timeLabel(
   search: Pick<TaskSearch, "overdue" | "due_from" | "due_to">,
 ): string | undefined {
   const { overdue, due_from: from, due_to: to } = search
-  const range =
-    from && to
-      ? `${formatDayPlain(from)} – ${formatDayPlain(to)}`
-      : from
-        ? `From ${formatDayPlain(from)}`
-        : to
-          ? `To ${formatDayPlain(to)}`
-          : undefined
+  const range = rangeWords(from, to)
   if (overdue && range) {
     // "Overdue, to 9 Oct": the range's own words, lower-cased to read on.
     return `Overdue, ${range.charAt(0).toLowerCase()}${range.slice(1)}`
   }
   return overdue ? "Overdue" : range
+}
+
+/**
+ * What the scheduled filter's button says when it is set: no plan, or a
+ * range of planned days. Every value starts by naming the scheduled date, so
+ * it is never read as the due range beside it.
+ */
+export function scheduledLabel(
+  search: Pick<TaskSearch, "unscheduled" | "scheduled_from" | "scheduled_to">,
+): string | undefined {
+  const { unscheduled, scheduled_from: from, scheduled_to: to } = search
+  if (unscheduled) return "Not scheduled"
+  if (from && to) return `Scheduled ${rangeWords(from, to)}`
+  if (from) return `Scheduled from ${formatDayPlain(from)}`
+  if (to) return `Scheduled to ${formatDayPlain(to)}`
+  return undefined
+}
+
+/** A range of days in words, or one open end of it: "From 1 Oct". */
+function rangeWords(
+  from: string | undefined,
+  to: string | undefined,
+): string | undefined {
+  if (from && to) return `${formatDayPlain(from)} – ${formatDayPlain(to)}`
+  if (from) return `From ${formatDayPlain(from)}`
+  if (to) return `To ${formatDayPlain(to)}`
+  return undefined
 }

@@ -5,11 +5,22 @@ import { RecordSection } from "@/components/Records/RecordPanel"
 import { isoDay } from "@/lib/dates"
 import { tasksQuery, useReportChange } from "@/lib/serverState"
 import { cn } from "@/lib/utils"
-import { Assignee } from "./CompactTaskRow"
+import { Fact } from "./CompactTaskRow"
 import { CompleteTask } from "./CompleteTask"
 import { CaptureField } from "./capture"
-import { describeDue, metaLine } from "./compact"
+import { type MetaFact, metaLine } from "./compact"
 import { useTaskCapture } from "./useTaskWrites"
+
+/**
+ * What a subtask line says of its task: its dates and whose it is. Progress,
+ * recurrence and tags are left to the subtask's own view.
+ */
+const SUBTASK_FACTS = new Set<MetaFact["kind"]>([
+  "scheduled",
+  "due",
+  "afterDue",
+  "assignee",
+])
 
 /** More than a panel should list; past it, the section says how many there are. */
 const SUBTASK_LIMIT = 100
@@ -63,8 +74,10 @@ export function TaskSubtasks({
 }
 
 /**
- * One child: the status mark that closes it, its title that opens it, and one
- * quiet facts at the right — the day it is due, then whose it is (FR-06.13).
+ * One child: the status mark that closes it, its title that opens it, and its
+ * quiet facts at the right — the day it is scheduled, the day it is due (and
+ * a warning when the first is after the second), then whose it is
+ * (FR-06.13), in the same words and glyphs as a task line.
  */
 function SubtaskLine({
   task,
@@ -76,17 +89,18 @@ function SubtaskLine({
   onOpen: (id: string) => void
 }) {
   const closed = task.status === "done"
-  const due = task.due_date
-    ? describeDue(task.due_date, today, { done: closed })
-    : null
-  const assignee = metaLine(task, { today }).facts.find(
-    (fact) => fact.kind === "assignee",
+  const facts = metaLine(task, { today }).facts.filter((fact) =>
+    SUBTASK_FACTS.has(fact.kind),
   )
+  const late = facts.some((fact) => fact.kind === "due" && fact.tone === "late")
 
   return (
-    <li className="border-rule grid min-h-9 grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-3 border-b py-px">
+    // The facts take at most a little over half the line and wrap within
+    // it, so a late plan, a late deadline and a warning never squeeze the
+    // title to nothing in a narrow column.
+    <li className="border-rule grid min-h-9 grid-cols-[18px_minmax(0,1fr)_fit-content(55%)] items-center gap-3 border-b py-px">
       <span className="flex">
-        <CompleteTask asMark late={due?.tone === "late"} task={task} />
+        <CompleteTask asMark late={late} task={task} />
       </span>
       <button
         type="button"
@@ -98,14 +112,11 @@ function SubtaskLine({
       >
         {task.title}
       </button>
-      {(due || assignee) && (
-        <span className="text-ink-3 flex min-w-0 items-center gap-3 text-[12.5px]">
-          {due && (
-            <span className={cn(due.tone === "late" && "text-late")}>
-              {due.text}
-            </span>
-          )}
-          {assignee && <Assignee fact={assignee} />}
+      {facts.length > 0 && (
+        <span className="text-ink-3 flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-0.5 text-[12.5px]">
+          {facts.map((fact) => (
+            <Fact key={fact.kind} fact={fact} />
+          ))}
         </span>
       )}
     </li>

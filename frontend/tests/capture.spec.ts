@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   carryOver,
   draftToCreate,
@@ -32,6 +32,12 @@ const capturePanel = (page: Page) =>
 
 const titleField = (page: Page) =>
   page.getByRole("textbox", { name: "Task title" })
+
+/** The native field behind a day's button, which does the picking. */
+const dayInput = (scope: Locator, label: string) =>
+  scope
+    .getByRole("button", { name: new RegExp(`^${label}:`) })
+    .locator("xpath=following-sibling::input")
 
 /** Open capture from the navigation's Add a task entry. */
 async function startCapture(page: Page) {
@@ -421,6 +427,7 @@ test("A draft becomes one create request, and a subtask sends no project or rule
     title: "Send the invoice",
     description: null,
     due_date: "2026-10-02",
+    scheduled_date: null,
     priority: "P2",
     assignee_id: "u1",
     tags: ["finance"],
@@ -570,6 +577,48 @@ test("Enter creates the whole draft as one task and one log entry", async ({
   await expect(entries).toContainText("Created Send the invoice in Accounts")
 })
 
+test("The draft plans a day apart from the deadline, and clears it", async ({
+  page,
+}) => {
+  await newUser(page)
+  await page.goto("/tasks")
+
+  await startCapture(page)
+  const panel = capturePanel(page)
+  await titleField(page).fill("Renew the passport")
+  await dayInput(panel, "Due date").fill("2031-10-09")
+  await dayInput(panel, "Scheduled date").fill("2031-10-02")
+  const scheduled = panel.getByRole("button", { name: /^Scheduled date:/ })
+  await expect(scheduled).not.toHaveAccessibleName("Scheduled date: not set")
+
+  // Cleared, the plan is gone and the deadline stays.
+  await panel.getByRole("button", { name: "Clear the scheduled date" }).click()
+  await expect(scheduled).toHaveAccessibleName("Scheduled date: not set")
+  await expect(
+    panel.getByRole("button", { name: "Due date: not set" }),
+  ).toHaveCount(0)
+
+  await dayInput(panel, "Scheduled date").fill("2031-10-03")
+  const created = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" && request.url().endsWith("/tasks/"),
+  )
+  await titleField(page).press("Enter")
+  expect((await created).postDataJSON()).toMatchObject({
+    due_date: "2031-10-09",
+    scheduled_date: "2031-10-03",
+  })
+
+  await openCaptured(page)
+  const record = page.getByRole("complementary", { name: "Renew the passport" })
+  await expect(
+    record.getByRole("button", { name: /^Scheduled date:/ }),
+  ).toContainText(/\b3\b/)
+  await expect(
+    record.getByRole("button", { name: /^Due date:/ }),
+  ).toContainText(/\b9\b/)
+})
+
 test("The chord from the description creates, clears the words and keeps the settings", async ({
   page,
 }) => {
@@ -580,7 +629,7 @@ test("The chord from the description creates, clears the words and keeps the set
   const panel = capturePanel(page)
   await panel.getByRole("combobox", { name: "Priority" }).click()
   await page.getByRole("option", { name: "P1" }).click()
-  await panel.locator('input[type="date"]').fill("2031-10-02")
+  await dayInput(panel, "Due date").fill("2031-10-02")
   await panel.getByRole("button", { name: "Add tag" }).click()
   await page
     .getByRole("combobox", { name: "Search or create a tag" })

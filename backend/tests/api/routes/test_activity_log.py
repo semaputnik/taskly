@@ -6,10 +6,12 @@ from app import activity, crud
 from app.core.config import settings
 from app.models import ActivityEntry, TaskCreate, UserCreate
 from tests.utils.accounts import (
+    ALL_PERMISSIONS,
     create_bot_user,
     create_project_record,
     create_task_record,
     my_id,
+    token_headers,
 )
 from tests.utils.user import new_user_headers
 from tests.utils.utils import random_email
@@ -118,6 +120,90 @@ def test_changing_how_a_task_recurs_is_logged(client: TestClient, db: Session) -
             "to": {"frequency": "weekly", "interval_days": None},
         }
     }
+
+
+def test_setting_moving_and_clearing_the_scheduled_date_are_each_logged(
+    client: TestClient, db: Session
+) -> None:
+    headers = new_user_headers(client, db)
+    me = my_id(client, headers)
+    task = create_task_record(client, headers, "Plan the trip")
+    seen = _log(client, headers)
+
+    _patch(client, headers, task["id"], scheduled_date="2026-03-02")
+    _patch(client, headers, task["id"], scheduled_date="2026-03-05")
+    _patch(client, headers, task["id"], scheduled_date=None)
+
+    entries = _log_after(client, headers, seen)
+    assert [e["action"] for e in entries] == ["task_changed"] * 3
+    assert [e["actor_id"] for e in entries] == [me] * 3
+    assert [e["details"]["changes"] for e in entries] == [
+        {"scheduled_date": {"from": None, "to": "2026-03-02"}},
+        {"scheduled_date": {"from": "2026-03-02", "to": "2026-03-05"}},
+        {"scheduled_date": {"from": "2026-03-05", "to": None}},
+    ]
+
+
+def test_a_bot_users_scheduled_date_change_is_logged_as_its_own(
+    client: TestClient, db: Session
+) -> None:
+    headers = new_user_headers(client, db)
+    project = create_project_record(client, headers, "Home")
+    bot = create_bot_user(
+        client, headers, project_ids=[project["id"]], permissions=ALL_PERMISSIONS
+    )
+    task = create_task_record(
+        client, headers, "Plan the trip", project_id=project["id"]
+    )
+    seen = _log(client, headers)
+
+    _patch(
+        client,
+        token_headers(client, headers, bot["id"]),
+        task["id"],
+        scheduled_date="2026-03-02",
+    )
+
+    [entry] = _log_after(client, headers, seen)
+    assert entry["action"] == "task_changed"
+    assert entry["actor_bot_user_id"] == bot["id"]
+    assert entry["actor_id"] is None
+    assert entry["details"]["changes"] == {
+        "scheduled_date": {"from": None, "to": "2026-03-02"}
+    }
+
+
+def test_due_and_scheduled_dates_changed_together_are_one_entry(
+    client: TestClient, db: Session
+) -> None:
+    headers = new_user_headers(client, db)
+    task = create_task_record(client, headers, "Plan the trip")
+    seen = _log(client, headers)
+
+    _patch(
+        client,
+        headers,
+        task["id"],
+        due_date="2026-03-09",
+        scheduled_date="2026-03-02",
+    )
+
+    [entry] = _log_after(client, headers, seen)
+    assert entry["details"]["changes"] == {
+        "due_date": {"from": None, "to": "2026-03-09"},
+        "scheduled_date": {"from": None, "to": "2026-03-02"},
+    }
+
+
+def test_creating_a_scheduled_task_records_its_scheduled_date(
+    client: TestClient, db: Session
+) -> None:
+    headers = new_user_headers(client, db)
+
+    create_task_record(client, headers, "Plan the trip", scheduled_date="2026-03-02")
+
+    [entry] = [e for e in _log(client, headers) if e["action"] == "task_created"]
+    assert entry["details"]["task"]["scheduled_date"] == "2026-03-02"
 
 
 def test_moving_a_task_is_logged_with_both_projects(

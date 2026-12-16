@@ -278,6 +278,7 @@ test("Filters narrow together, a set one reads in ink with an x, and Clear drops
     "Any priority",
     "Any tag",
     "Any time",
+    "Any schedule",
   ]) {
     await expect(page.getByRole("button", { name })).toBeVisible()
   }
@@ -357,6 +358,91 @@ test("The time filter takes overdue, or a range of due dates", async ({
 
   await page.getByRole("button", { name: "Clear all filters" }).click()
   await expect(lineTitles(page)).toHaveCount(4)
+})
+
+test("The scheduled filter takes tasks not scheduled, or a range of scheduled dates", async ({
+  page,
+}) => {
+  await newUser(page)
+  const api = await userApi(page)
+  await api.create("/tasks/", {
+    title: "Planned soon",
+    scheduled_date: daysFromNow(2),
+  })
+  await api.create("/tasks/", {
+    title: "Planned far",
+    scheduled_date: daysFromNow(40),
+  })
+  // Due inside the range, but planned for no day: the range is on the plan.
+  await api.create("/tasks/", { title: "Unplanned", due_date: daysFromNow(2) })
+
+  await page.goto("/tasks")
+  await page.getByRole("button", { name: "Any schedule" }).click()
+  await page.getByRole("checkbox", { name: "Not scheduled" }).click()
+  await expect(page).toHaveURL(/unscheduled=true/)
+  await expect(lineTitles(page)).toHaveText(["Unplanned"])
+  await page.keyboard.press("Escape")
+  await expect(
+    page.getByRole("button", { name: "Schedule: Not scheduled" }),
+  ).toBeVisible()
+
+  await page.getByRole("button", { name: "Remove the schedule filter" }).click()
+  await expect(page).not.toHaveURL(/unscheduled=/)
+  await expect(lineTitles(page)).toHaveCount(3)
+
+  await page.getByRole("button", { name: "Any schedule" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.locator('input[type="date"]').first().fill(daysFromNow(1))
+  await dialog.locator('input[type="date"]').last().fill(daysFromNow(10))
+  await expect(page).toHaveURL(/scheduled_from=/)
+  await expect(page).toHaveURL(/scheduled_to=/)
+  await expect(lineTitles(page)).toHaveText(["Planned soon"])
+  await page.keyboard.press("Escape")
+
+  // The address carries the filter: a reload keeps the narrowed list.
+  await page.reload()
+  await expect(lineTitles(page)).toHaveText(["Planned soon"])
+  await expect(
+    page.getByRole("button", { name: /^Schedule: Scheduled / }),
+  ).toBeVisible()
+
+  await page.getByRole("button", { name: "Clear all filters" }).click()
+  await expect(page).not.toHaveURL(/scheduled_/)
+  await expect(lineTitles(page)).toHaveCount(3)
+})
+
+test("The scheduled order runs soonest first with unplanned tasks last, and reverses", async ({
+  page,
+}) => {
+  await newUser(page)
+  const api = await userApi(page)
+  await api.create("/tasks/", {
+    title: "Later",
+    scheduled_date: daysFromNow(5),
+  })
+  await api.create("/tasks/", { title: "Unplanned", due_date: daysFromNow(-1) })
+  await api.create("/tasks/", {
+    title: "Sooner",
+    scheduled_date: daysFromNow(1),
+  })
+
+  await page.goto("/tasks")
+  await chooseOrder(page, /^Scheduled/)
+  await expect(page).toHaveURL(/sort=scheduled_date/)
+  await expect(page).not.toHaveURL(/order=/)
+  await expect(lineTitles(page)).toHaveText(["Sooner", "Later", "Unplanned"])
+  await expect(
+    page.getByRole("button", { name: "Order: Scheduled soonest first" }),
+  ).toBeVisible()
+
+  await chooseOrder(page, /^Scheduled/)
+  await expect(page).toHaveURL(/order=desc/)
+  await expect(lineTitles(page)).toHaveText(["Later", "Sooner", "Unplanned"])
+  await page.reload()
+  await expect(
+    page.getByRole("button", { name: "Order: Scheduled latest first" }),
+  ).toBeVisible()
+  await expect(lineTitles(page)).toHaveText(["Later", "Sooner", "Unplanned"])
 })
 
 test("The three empty states say three different things", async ({ page }) => {
@@ -513,6 +599,7 @@ test("Every filter and the order are focusable buttons with names and a visible 
     "Any priority",
     "Any tag",
     "Any time",
+    "Any schedule",
     "Order: Newest first",
   ]
   for (const name of names) {

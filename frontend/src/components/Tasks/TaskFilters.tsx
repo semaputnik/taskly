@@ -23,7 +23,7 @@ import { useIsPhone } from "@/hooks/useIsPhone"
 import { projectsQuery, tagsQuery } from "@/lib/serverState"
 import { cn } from "@/lib/utils"
 import { useBotUsers } from "./assignee"
-import { orderChoice, timeLabel } from "./listWords"
+import { orderChoice, scheduledLabel, timeLabel } from "./listWords"
 import { PriorityOption } from "./priority"
 import { clearedFilters, hasActiveFilters, type TaskSearch } from "./search"
 import { StatusOption } from "./status"
@@ -122,19 +122,117 @@ function TimeFilter({
   )
 }
 
+/**
+ * The scheduled filter's two questions: tasks planned for no day, and a
+ * range of planned days. A task with no plan is in no range, so choosing one
+ * drops the other rather than asking for a list that can only be empty.
+ */
+function ScheduledFields({
+  search,
+  onChange,
+}: {
+  search: TaskSearch
+  onChange: (next: Partial<TaskSearch>) => void
+}) {
+  return (
+    <div className="flex flex-col gap-3.5">
+      <Label className="min-h-6 gap-2.5 font-normal pointer-coarse:min-h-11">
+        <Checkbox
+          checked={search.unscheduled === true}
+          onCheckedChange={(checked) =>
+            onChange(
+              checked === true
+                ? {
+                    unscheduled: true,
+                    scheduled_from: undefined,
+                    scheduled_to: undefined,
+                  }
+                : { unscheduled: undefined },
+            )
+          }
+        />
+        Not scheduled
+      </Label>
+      <div className="flex flex-col gap-1.5">
+        <Label className="text-ink-3 text-xs font-normal">Scheduled from</Label>
+        <DayField
+          label="Scheduled from"
+          value={search.scheduled_from}
+          onChange={(day) =>
+            onChange({
+              scheduled_from: day ?? undefined,
+              ...(day ? { unscheduled: undefined } : {}),
+            })
+          }
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label className="text-ink-3 text-xs font-normal">Scheduled to</Label>
+        <DayField
+          label="Scheduled to"
+          value={search.scheduled_to}
+          onChange={(day) =>
+            onChange({
+              scheduled_to: day ?? undefined,
+              ...(day ? { unscheduled: undefined } : {}),
+            })
+          }
+        />
+      </div>
+    </div>
+  )
+}
+
+/** Clears the scheduled filter's three parts. */
+const NO_SCHEDULE = {
+  unscheduled: undefined,
+  scheduled_from: undefined,
+  scheduled_to: undefined,
+}
+
+/**
+ * The scheduled filter, beside the time filter: a range of planned days, or
+ * the tasks not planned for any day yet.
+ */
+function ScheduledFilter({
+  search,
+  onChange,
+}: {
+  search: TaskSearch
+  onChange: (next: Partial<TaskSearch>) => void
+}) {
+  return (
+    <Filter
+      noun="Schedule"
+      anyLabel="Any schedule"
+      value={scheduledLabel(search)}
+      onRemove={() => onChange(NO_SCHEDULE)}
+      menu={(button) => (
+        <Popover>
+          <PopoverTrigger asChild>{button}</PopoverTrigger>
+          <PopoverContent align="start" aria-label="Schedule" className="w-64">
+            <ScheduledFields search={search} onChange={onChange} />
+          </PopoverContent>
+        </Popover>
+      )}
+    />
+  )
+}
+
 type Sort = NonNullable<TaskSearch["sort"]>
 
 /** The orders the list can be put in, the list's own first. */
 const ORDERS: { sort: Sort | undefined; label: string }[] = [
   { sort: undefined, label: "Newest first" },
   { sort: "due_date", label: "Due date" },
+  { sort: "scheduled_date", label: "Scheduled" },
   { sort: "priority", label: "Priority" },
   { sort: "created_at", label: "Filed" },
 ]
 
 /**
  * The order menu, at the row's right. The list opens newest first with each
- * subtask under its root; the other three order it flat. Choosing one gives
+ * subtask under its root; the others order it flat. Choosing one gives
  * it the direction it naturally runs in, and choosing it again reverses it,
  * which the menu says beside the order that is in force (FR-06.4).
  */
@@ -204,8 +302,8 @@ export function TaskFilters({
 
   const status = describeStatusFilter(search.status)
   // On a phone the row keeps the project, the assignee and the status; the
-  // priority and the tag fold behind More with the time, since a narrow row
-  // has room for the filters people reach for and no more.
+  // priority, the tag, the time and the schedule fold behind More, since a
+  // narrow row has room for the filters people reach for and no more.
   const phone = useIsPhone()
   const [moreOpen, setMoreOpen] = useState(false)
   const priorityFilter = {
@@ -349,6 +447,15 @@ export function TaskFilters({
                 menu={(button) => <SheetTrigger asChild>{button}</SheetTrigger>}
               />
             )}
+            {scheduledLabel(search) && (
+              <Filter
+                noun="Schedule"
+                anyLabel="Any schedule"
+                value={scheduledLabel(search)}
+                onRemove={() => onChange(NO_SCHEDULE)}
+                menu={(button) => <SheetTrigger asChild>{button}</SheetTrigger>}
+              />
+            )}
             <SheetTrigger asChild>
               <button type="button" className={control}>
                 More
@@ -361,6 +468,7 @@ export function TaskFilters({
             <ChoiceFilter {...priorityFilter} />
             <ChoiceFilter {...tagFilter} />
             <TimeFilter search={search} onChange={onChange} />
+            <ScheduledFilter search={search} onChange={onChange} />
           </>
         )}
         {hasActiveFilters(search) && (
@@ -380,7 +488,7 @@ export function TaskFilters({
       {phone && (
         <PickSheet
           title="More filters"
-          description="Filter by priority, tag or time."
+          description="Filter by priority, tag, time or schedule."
           done
         >
           <h3 className="text-ink-3 px-4 pt-2 pb-1 text-[12.5px]">Priority</h3>
@@ -394,6 +502,10 @@ export function TaskFilters({
           <h3 className="text-ink-3 px-4 pt-4 pb-1 text-[12.5px]">Time</h3>
           <div className="px-4 pb-2">
             <TimeFields search={search} onChange={onChange} />
+          </div>
+          <h3 className="text-ink-3 px-4 pt-4 pb-1 text-[12.5px]">Schedule</h3>
+          <div className="px-4 pb-2">
+            <ScheduledFields search={search} onChange={onChange} />
           </div>
         </PickSheet>
       )}

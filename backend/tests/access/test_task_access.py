@@ -11,12 +11,10 @@ still carry, pinned byte for byte by
 """
 
 import uuid
-from collections.abc import Iterator
 from dataclasses import dataclass
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event
 from sqlmodel import Session
 
 from app import crud, deletions
@@ -35,6 +33,7 @@ from app.models import (
 )
 from app.refusals import Refusal
 from tests.utils.accounts import API, create_task, create_user_headers
+from tests.utils.counting import counting
 from tests.utils.utils import random_email
 
 
@@ -311,40 +310,31 @@ def test_a_bots_batch_is_refused_per_task_by_its_scope(
 # Cost
 
 
-@pytest.fixture
-def ancestry_walks(db: Session) -> Iterator[list[str]]:
-    statements: list[str] = []
-    engine = db.get_bind()
-
-    def record(*args: object) -> None:
-        statement = str(args[2])
-        if "task_ancestry" in statement:
-            statements.append(statement)
-
-    event.listen(engine, "before_cursor_execute", record)
-    yield statements
-    event.remove(engine, "before_cursor_execute", record)
+def _ancestry_walks(statements: list[str]) -> list[str]:
+    """The statements that walk a task's tree: those reading `task_ancestry`."""
+    return [s for s in statements if "task_ancestry" in s]
 
 
-def test_resolving_a_task_walks_its_tree_once(
-    db: Session, world: World, ancestry_walks: list[str]
-) -> None:
+def test_resolving_a_task_walks_its_tree_once(db: Session, world: World) -> None:
     db.expire_all()
-    access.get_task(db, world.owner, world.deep.id, TaskAction.UPDATE)
+    with counting(db) as statements:
+        access.get_task(db, world.owner, world.deep.id, TaskAction.UPDATE)
 
-    assert len(ancestry_walks) == 1
+    assert len(_ancestry_walks(statements)) == 1
 
 
 def test_patching_a_subtask_walks_its_tree_once(
-    client: TestClient, db: Session, ancestry_walks: list[str]
+    client: TestClient, db: Session
 ) -> None:
     headers = create_user_headers(client, db)
     root = create_task(client, headers)
     child = create_task(client, headers, parent_id=root)
     deep = create_task(client, headers, parent_id=child)
-    ancestry_walks.clear()
 
-    r = client.patch(f"{API}/tasks/{deep}", headers=headers, json={"title": "Moved"})
+    with counting(db) as statements:
+        r = client.patch(
+            f"{API}/tasks/{deep}", headers=headers, json={"title": "Moved"}
+        )
 
     assert r.status_code == 200, r.text
-    assert len(ancestry_walks) == 1
+    assert len(_ancestry_walks(statements)) == 1

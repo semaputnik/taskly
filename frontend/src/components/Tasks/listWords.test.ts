@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
-import { chooseOrder, counts, orderChoice, timeLabel } from "./listWords"
+import { formatDayPlain } from "@/lib/dates"
+import {
+  chooseOrder,
+  counts,
+  orderChoice,
+  scheduledLabel,
+  timeLabel,
+} from "./listWords"
 
 describe("the counts sentence", () => {
   test("leads with what is open and names what else is true of it", () => {
@@ -38,6 +45,12 @@ describe("the order menu", () => {
     expect(orderChoice({ sort: "due_date" }).label).toBe("Due soonest first")
     expect(orderChoice({ sort: "due_date", order: "desc" }).label).toBe(
       "Due latest first",
+    )
+    expect(orderChoice({ sort: "scheduled_date" }).label).toBe(
+      "Scheduled soonest first",
+    )
+    expect(orderChoice({ sort: "scheduled_date", order: "desc" }).label).toBe(
+      "Scheduled latest first",
     )
     expect(orderChoice({ sort: "priority" }).label).toBe("Priority, P1 first")
     expect(orderChoice({ sort: "priority", order: "desc" }).label).toBe(
@@ -88,6 +101,15 @@ describe("choosing an order", () => {
     })
   })
 
+  test("the scheduled order runs soonest first, and reverses like the others", () => {
+    const once = chooseOrder({}, "scheduled_date")
+    expect(once).toEqual({ sort: "scheduled_date", order: undefined })
+    expect(chooseOrder(once, "scheduled_date")).toEqual({
+      sort: "scheduled_date",
+      order: "desc",
+    })
+  })
+
   test("choosing the list's own order drops the sort and any reversal", () => {
     expect(chooseOrder({ sort: "priority", order: "desc" }, undefined)).toEqual(
       { sort: undefined, order: undefined },
@@ -112,6 +134,42 @@ describe("the time filter's label", () => {
   test("keeps overdue beside a range rather than hiding it", () => {
     expect(timeLabel({ overdue: true, due_to: "2026-10-09" })).toMatch(
       /^Overdue, to /,
+    )
+  })
+})
+
+describe("the scheduled filter's label", () => {
+  test("says nothing when no plan is asked about", () => {
+    expect(scheduledLabel({})).toBeUndefined()
+  })
+
+  test("names tasks with no plan", () => {
+    expect(scheduledLabel({ unscheduled: true })).toBe("Not scheduled")
+  })
+
+  test("names a range of planned days, or one open end of it", () => {
+    expect(scheduledLabel({ scheduled_from: "2026-10-01" })).toMatch(
+      /^Scheduled from /,
+    )
+    expect(scheduledLabel({ scheduled_to: "2026-10-09" })).toMatch(
+      /^Scheduled to /,
+    )
+    expect(
+      scheduledLabel({
+        scheduled_from: "2026-10-01",
+        scheduled_to: "2026-10-09",
+      }),
+    ).toMatch(/^Scheduled .+ – /)
+  })
+
+  test("leaves the dates as they are written, whatever the locale puts first", () => {
+    const from = "2026-12-18"
+    const to = "2026-12-21"
+    expect(scheduledLabel({ scheduled_from: from, scheduled_to: to })).toBe(
+      `Scheduled ${formatDayPlain(from)} – ${formatDayPlain(to)}`,
+    )
+    expect(scheduledLabel({ scheduled_from: from })).toBe(
+      `Scheduled from ${formatDayPlain(from)}`,
     )
   })
 })

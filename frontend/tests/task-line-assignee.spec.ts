@@ -150,7 +150,7 @@ test("The day page names the hand-over, and a subtask line names its bot user on
   await page.goto("/")
   const review = page
     .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^Due today/ }) })
+    .filter({ has: page.getByRole("heading", { name: /^Today/ }) })
     .locator("div")
     .filter({ has: page.getByRole("link", { name: "Check the redirect map" }) })
     // The outermost match is the row; the rest are its own lines.

@@ -490,7 +490,7 @@ test("The filter row keeps three filters and the order, and folds the rest behin
   ]) {
     await expect(page.getByRole("button", { name })).toBeVisible()
   }
-  for (const name of ["Any priority", "Any tag", "Any time"]) {
+  for (const name of ["Any priority", "Any tag", "Any time", "Any schedule"]) {
     await expect(page.getByRole("button", { name })).toHaveCount(0)
   }
 

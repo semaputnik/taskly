@@ -277,6 +277,8 @@ def _batch_summary(
         summary["priority"] = changes.priority
     if "due_date" in fields_set:
         summary["due_date"] = changes.due_date
+    if "scheduled_date" in fields_set:
+        summary["scheduled_date"] = changes.scheduled_date
     if destination is not None:
         summary["project"] = {"id": str(destination.id), "name": destination.name}
     if changes.add_tags:
@@ -378,15 +380,11 @@ def update_task(
         [public] = task_publics(session, [result.task])
         return public
 
-    # The recurrence `update` already read is still the task's unless this
-    # request set a new one, which is read back as stored.
     [public] = task_publics(
         session,
         [result.task],
         projects={result.task.id: result.project.id},
-        recurrences={}
-        if "recurrence" in task_in.model_fields_set
-        else {result.task.id: result.recurrence},
+        recurrences={result.task.id: result.recurrence},
     )
     return public
 

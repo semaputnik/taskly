@@ -17,7 +17,7 @@ async function dayPage(page: Page) {
   await page.goto("/")
   const links = page
     .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^Due today/ }) })
+    .filter({ has: page.getByRole("heading", { name: /^Today/ }) })
     .getByRole("link", { name: new RegExp(TITLES.join("|")) })
   await expect(links).toHaveCount(3)
   const order = await links.allTextContents()

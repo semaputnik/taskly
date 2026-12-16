@@ -85,7 +85,15 @@ _PENDING_KEY = "activity_pending"
 
 # The task fields a "changed" entry reports. Completion, project and assignee
 # have entries of their own.
-_CHANGED_FIELDS = ("title", "description", "due_date", "priority", "tags", "recurrence")
+_CHANGED_FIELDS = (
+    "title",
+    "description",
+    "due_date",
+    "scheduled_date",
+    "priority",
+    "tags",
+    "recurrence",
+)
 
 
 @dataclass(frozen=True)
@@ -169,6 +177,7 @@ class _TaskState:
     title: str
     description: str | None
     due_date: date | None
+    scheduled_date: date | None
     priority: TaskPriority | None
     status: TaskStatus
     project_id: uuid.UUID | None
@@ -682,6 +691,7 @@ def _snapshot(state: _TaskState, refs: _Refs) -> TaskSnapshot:
         title=state.title,
         description=state.description,
         due_date=state.due_date,
+        scheduled_date=state.scheduled_date,
         priority=state.priority,
         status=state.status,
         project=refs.project(state.project_id),
@@ -723,6 +733,7 @@ def _load_states(
         col(Task.title),
         col(Task.description),
         col(Task.due_date),
+        col(Task.scheduled_date),
         col(Task.priority),
         col(Task.status),
         col(Task.project_id),
@@ -752,6 +763,7 @@ def _load_states(
             title=row.title,
             description=row.description,
             due_date=row.due_date,
+            scheduled_date=row.scheduled_date,
             priority=row.priority,
             status=row.status,
             project_id=row.project_id,

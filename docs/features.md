@@ -58,7 +58,12 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
 - **FR-01.2** A task has the following fields:
   - title
   - description
-  - due date (date only, no time of day)
+  - due date (date only, no time of day): the hard deadline
+  - scheduled date (date only, optional): the day the task is planned to be
+    worked on. It is independent of the due date — setting, moving or
+    clearing one never changes the other — and is accepted on any task, root
+    or subtask, recurring or not, in any status, with no check against the
+    due date or the parent (ADR-0017)
   - priority
   - assignee
   - reporter (see FR-01.29)
@@ -177,14 +182,19 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   never creates an occurrence.
 - **FR-01.15** The next occurrence's due date is the done occurrence's due
   date plus the recurrence interval — a fixed schedule, independent of when
-  the occurrence was actually done.
+  the occurrence was actually done. The next occurrence and each of its
+  subtasks start with no scheduled date, whatever the done ones had: a plan
+  is never carried from one occurrence to the next, and the scheduled date
+  never moves the series (ADR-0017).
 - **FR-01.16** Only one open occurrence of a recurring task exists at a time.
   The next occurrence is not created until the current one is Done, even if
   its due date has already passed. Only the latest occurrence can be moved out
   of Done, and the recurrence rule can change only while the task is open.
 - **FR-01.17** A user can change the due date of the open occurrence of a
   recurring task, like on any task. Taskly asks whether the change applies
-  only to this occurrence or to this and all following occurrences.
+  only to this occurrence or to this and all following occurrences. The
+  question is about the due date only: changing an occurrence's scheduled
+  date is a plain edit of that task.
 - **FR-01.18** "Only this occurrence": changes this task's due date. The next
   occurrence's due date is still computed from the original, un-edited
   schedule (FR-01.15) — the edit does not shift the series.
@@ -329,27 +339,42 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   - tag
   - priority
   - status: any one of the five open statuses
-  - due date
+  - due date: a range of days, and overdue
+  - scheduled date: a range of days, or "not scheduled" (no scheduled date
+    at all), the way to find the tasks not planned yet; the due-date filters
+    never read the scheduled date, and this one never reads the due date
 - **FR-06.3** Filters can be combined; a task must match all active filters.
-- **FR-06.4** The task list can be sorted by due date, by priority and by
-  when each task was filed. Each order has a natural direction it runs in
-  when none is named: soonest first, P1 first, and newest first. Choosing an
+- **FR-06.4** The task list can be sorted by due date, by scheduled date, by
+  priority and by when each task was filed. Each order has a natural direction
+  it runs in when none is named: soonest first for both dates, P1 first, and
+  newest first. A task with no date of the kind being sorted by comes after
+  those that have one, in both directions. Choosing an
   order gives that direction; choosing it again reverses it. The order and
   any reversal live in the list's URL. The list's default order is newest
   filed first, with every subtask shown under its root task rather than at
   its own place in the order; the day page, not the list, answers what is
   most pressing.
 - **FR-06.5** The task list has one view: task lines. A line shows the
-  status mark, the title, and beneath it the task's subtask progress, due
-  date, recurrence, tags and assignee (FR-06.13), with the project at the
-  end. There is no table view and no selection of several lines: a change to
-  many tasks at once is made by a bot user through the REST API's batch
-  endpoint, which stays (FR-10.9). A subtask line is indented under its root
-  task with a branch mark. A due day that has passed reads "Yesterday" and
-  then "N days late" up to 14 days late; further back it reads the date
-  in words ("due 3 Feb 2026"), still in the alert
-  colour. The same words are used on the dashboard, the task list, the task
-  column's subtask lines and everywhere else a task line is shown.
+  status mark, the title, and beneath it the task's subtask progress,
+  scheduled date, due date, recurrence, tags and assignee (FR-06.13), with
+  the project at the end. There is no table view and no selection of several
+  lines: a change to many tasks at once is made by a bot user through the
+  REST API's batch endpoint, which stays (FR-10.9). A subtask line is
+  indented under its root task with a branch mark. The scheduled date and
+  the due date are two separate items, so a plan is never mistaken for a
+  deadline (ADR-0017); a task with neither shows neither. The scheduled date
+  reads in the shared date words ("Today", "Tomorrow", a weekday within the
+  week, then the date); once passed it reads "scheduled yesterday", then
+  "scheduled N days ago" up to 14 days, and further back the date in words
+  ("scheduled 3 Feb 2026"), always in a neutral colour, never the alert
+  one. The due date is marked with a flag; a due day that has passed reads
+  "Yesterday" and then "N days late" up to 14 days late; further back it
+  reads the date in words ("due 3 Feb 2026"), and only a passed due date
+  takes the alert colour. When an open task is scheduled after its due date,
+  its line and its own view show a warning ("Scheduled after due"); this is
+  allowed and only said. A done task's dates read plainly as dates. The same
+  words are used on the dashboard, the task list, the task column's subtask
+  lines and everywhere else a task line is shown.
 - **FR-06.6** Priorities are told apart by colour as well as by name: P1 red,
   P2 amber/yellow, P3 blue, and P4 (or no priority) uncoloured. A compact row
   shows its task's priority as the colour of its completion checkbox.
@@ -368,20 +393,30 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   anywhere the task stays on screen is not announced.
 - **FR-06.10** A user whose tasks are all Done is told so, and pointed at the
   activity log — not told that they have no tasks.
-- **FR-06.11** The dashboard's date bands — Overdue, Due today, This week —
-  take every open status except Waiting, Backlog included: a due date counts
-  whatever the task's status. The bands are not narrowed to the user as
-  assignee. Waiting tasks have no band of their own: they are read on the
-  Tasks page.
+- **FR-06.11** The dashboard's date bands are Overdue, Today and Next 3
+  days, read from both of a task's dates (ADR-0017). Overdue holds the
+  tasks whose due date has passed. Today holds the tasks scheduled for today
+  or an earlier day (a plan that slipped rolls forward, its line reading
+  "scheduled N days ago") and the tasks due today, scheduled or not. Next 3
+  days holds the tasks scheduled for, or due on, one of the next three days.
+  A task appears once, in the highest band it qualifies for: Overdue, then
+  Today, then Next 3 days. The bands take every open status except Waiting,
+  Backlog included: a date counts whatever the task's status. The bands are
+  not narrowed to the user as assignee. Waiting tasks have no band of their
+  own: they are read on the Tasks page. Overdue shows its first five tasks
+  and links to the task list narrowed to the whole band; Today and Next 3
+  days, which no single task-list filter matches, show every task they
+  hold. There is no "This week" band.
 - **FR-06.12** The dashboard opens with the date and one sentence of real
-  counts: how many tasks need the user today — those in Overdue and Due
-  today — and how many changes their bot users made since the user's last
+  counts: how many tasks need the user today — those in Overdue and Today
+  — and how many changes their bot users made since the user's last
   visit. A visit is one browser tab's session, counted from the last time the
   dashboard was read on that device; a first visit counts every change the
   bot users have made. When the bot users have changed nothing, the
-  sentence says that instead of counting a zero. When nothing is overdue or
-  due today, the dashboard says so in a sentence instead of drawing the
-  bands. The dashboard's Changes preview lists the bot users' changes only;
+  sentence says that instead of counting a zero. When Overdue and Today are
+  both empty, the dashboard says so in a sentence instead of drawing those
+  bands, and still shows Next 3 days when it holds anything. The dashboard's
+  Changes preview lists the bot users' changes only;
   the user's own changes in the same window are folded into one line at its
   end that opens the activity log narrowed to the user.
 - **FR-06.13** Wherever a task line is shown, its meta line names the
@@ -411,6 +446,20 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   leaves a dot on the add control, which then reads "Add a task, draft kept";
   the dot goes when the task is created or the words are cleared; the day page and the task list
   carry no capture line of their own on a phone.
+- **FR-06.16** A task line on the dashboard and the task list (and in the
+  project, tag and bot-user columns, which share the line; not a subtask's
+  line in a task's column, nor an archived project's) offers
+  "Schedule for today" on an open task whose scheduled date has passed, and
+  on one whose due date has passed and which is not already scheduled for
+  today (an overdue task scheduled for a later day still offers it). It is
+  a button reached from the keyboard, its name naming the task. One click
+  sets the scheduled date to today through the ordinary task update: no
+  confirmation and no notice, and the change is recorded in the activity log
+  like any other scheduled-date change. The task then keeps its band
+  (FR-06.11): an overdue task stays in Overdue, its line now reading the
+  plan as today, and a slipped plan stays in Today without "scheduled N days
+  ago"; either way the button is gone. No other quick reschedule
+  (tomorrow, next week) is offered.
 
 ### F-07. REST API
 
@@ -477,14 +526,18 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   - **Dates.** A date argument takes an ISO date, `today`, `tomorrow`, or a
     count of days ahead prefixed with `+` and suffixed with `d` (e.g.
     `+3d`), resolved against the server's own date — the caller's clock is
-    not this installation's.
+    not this installation's. This holds for the due date and the scheduled
+    date alike (`create_task`, `update_task`, `search_tasks`); every tool
+    that takes or reports both describes the difference — the due date is
+    the hard deadline, the scheduled date is the owner's plan (ADR-0017) —
+    and neither ever moves the other.
   - **Nulls.** An argument sent as JSON `null` is refused outright, never
     read as absent: "absent means leave alone, null means clear" is a
     distinction a model and a transport both lose, so a later tool's
     `clear` convention (naming the fields to empty) can mean something.
   - **Lists.** A tool that returns several tasks answers with compact
-    lines — id, status, priority, due date, title, project, tags, subtask
-    counts — never full records (`get_task`, FR-07.9's sibling tools, and
+    lines — id, status, priority, due date, scheduled date, title, project,
+    tags, subtask counts — never full records (`get_task`, FR-07.9's sibling tools, and
     the tools that write answer in full). The total the filters matched is
     always reported; a page that did not hold all of them says so and
     names one filter still free to narrow with.
@@ -496,9 +549,15 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
     the same layer the REST API uses.
 - **FR-07.11** `search_tasks` is the task list's own narrowing (F-06), read
   as one call: title text, project, status, assignee, tag, priority, a due
-  date range, overdue-ness and parent task, combined so a task is listed
-  only if it satisfies every filter set, ordered by the task list's own
-  sorts in either direction. `assignee` takes `self`, `owner`, `any_bot`
+  date range (`due_after`, `due_before`), overdue-ness, a scheduled date
+  range (`scheduled_from`, `scheduled_to`, both ends inclusive), having no
+  scheduled date (`unscheduled`) and parent task, combined so a task is
+  listed only if it satisfies every filter set (so `unscheduled` with a
+  scheduled range matches nothing), ordered by the task list's own sorts in
+  either direction — `scheduled_date` among them, soonest first by default,
+  tasks with no scheduled date last in either direction. The due-date
+  filters never read the scheduled date, and the scheduled-date filters
+  never read the due date. `assignee` takes `self`, `owner`, `any_bot`
   or `any` (`self`/`owner` resolved to ids server-side; there is no
   `nobody`, since every task has an assignee, FR-01.6); `preset`
   offers `ready_for_me` (to do, on this bot user), `my_overdue` and
@@ -511,7 +570,7 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   is never listed, whatever the bot's scope says (FR-05.13).
 - **FR-07.12** `get_task` reads one task whole, in one call rather than
   three: the full record `GET /tasks/{id}` returns — title, description,
-  status, priority, due date, project, tags, assignee, reporter,
+  status, priority, due date, scheduled date, project, tags, assignee, reporter,
   recurrence, when it was filed, and its subtask counts, a subtask's own
   project being its root task's (FR-02.4) and a task in Review a bot user
   handed over reporting the hand-over (ADR-0008) — plus, each only when
@@ -530,7 +589,8 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   permission to do it (`app.models.BotPermissions`'s own rule).
 - **FR-07.14** `create_task` files a task, a subtask, or the first
   occurrence of a recurring series, with a title, a description, a due
-  date, a priority, tags and an assignee in one call, through the same
+  date, a scheduled date (`scheduled_date`, independent of the due date
+  and allowed after it), a priority, tags and an assignee in one call, through the same
   route (`POST /tasks`) and the same rules: a task left without a
   `project` lands in the Inbox, which has to be in the bot user's scope
   like any other project (FR-05.4); naming `parent_task_id` makes a
@@ -550,8 +610,8 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
 - **FR-07.15** `update_task` changes a task through the same route (`PATCH
   /tasks/{id}`) and the same rules, annotated idempotent and returning the
   updated task in full. `title`, `description`, `priority`, `due_date`,
-  `project`, `assignee`, `status`, `tags` and `recurrence` can each be
-  changed on their own, omitting a field leaves it alone, and `tags`
+  `scheduled_date`, `project`, `assignee`, `status`, `tags` and
+  `recurrence` can each be changed on their own, omitting a field leaves it alone, and `tags`
   replaces the task's tags wholesale, as the REST API has it. `status` here
   reaches only the open statuses (FR-01.4): moving a task to `done` is
   refused, naming `complete_task` (#257) as the tool that closes one, which
@@ -559,7 +619,10 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   statuses never touches a task's subtasks. Moving the due date of the open
   occurrence of a recurring task needs `due_date_scope` (FR-01.17–FR-01.19)
   to say which of the series moves with it, refused without one and refused
-  where there is no series to reschedule; reopening an earlier occurrence
+  where there is no series to reschedule. Changing the scheduled date is a
+  plain edit even on a recurring occurrence: it takes no scope argument,
+  never shifts the series, and leaves the due date alone, as moving the due
+  date leaves the scheduled date alone; reopening an earlier occurrence
   than the latest is refused, naming it (FR-01.16). `recurrence` (FR-01.13)
   is a different act from that: it starts the task recurring, changes its
   schedule, or — named in `clear` instead, following that one convention
@@ -577,8 +640,8 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   `create_task`'s does (FR-01.7, FR-08.21); the reporter is reached by no
   argument here either (FR-01.29); the assignee can be changed but not
   cleared (FR-01.6), and naming it in `clear` is refused. `description`,
-  `due_date`, `priority` and `recurrence` are the only fields an explicit
-  `clear` list can empty — naming a field there that was also sent a value
+  `due_date`, `scheduled_date`, `priority` and `recurrence` are the only
+  fields an explicit `clear` list can empty — naming a field there that was also sent a value
   is refused,
   and so, server-wide, is any argument sent as JSON `null` (FR-07.10's own
   rule): omission is the only way every other field here is left alone.
@@ -660,7 +723,9 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   `what` (one short phrase, ported from the web UI's own
   `ActivityDescription.tsx`, there being no backend description of an entry
   before this), and `subject` (the task, project or tag it happened to, with
-  its id, or, for a batch, the selection it acted on) — never inviting a
+  its id, or, for a batch, the selection it acted on; none for a comment or
+  attachment entry whose recorded details cannot be read, rather than a
+  guessed task) — never inviting a
   restore this bot user cannot perform. `count` is every entry the filters
   matched, and a `truncated` answer names one filter (`narrow_with`) still
   free to narrow with. Refused by name without `read_activity` (FR-08.9); a
@@ -841,7 +906,11 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
 - **FR-10.3** The log records every change, including:
   - Tasks:
     - a task is created
-    - a task is changed
+    - a task is changed: its title, description, due date, scheduled date,
+      priority, tags or recurrence, each with its value before and after.
+      Setting, moving and clearing the scheduled date are recorded like the
+      same changes to the due date. Their wording is defined once and used
+      by both the activity log and the task's activity panel
     - a task is completed (moved to Done)
     - a task is reopened (moved out of Done)
     - a task is moved between open statuses, with the status before and after
@@ -883,7 +952,8 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
   Neither narrowing ever widens the log past the reader's own entries
   (FR-10.7).
 - **FR-10.9** One act over many tasks is one log entry naming what the act
-  did, not one entry per task it touched.
+  did, not one entry per task it touched. A batch that sets or clears the
+  scheduled date says so in its entry, as one that sets the due date does.
 - **FR-10.10** The log reads newest first, and can be turned to oldest
   first; the order lives in the URL beside the narrowings and the page, and
   the REST API's log accepts it.

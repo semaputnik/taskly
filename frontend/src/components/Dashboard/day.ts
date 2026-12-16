@@ -32,7 +32,7 @@ const changesNoun = (count: number) => (count === 1 ? "change" : "changes")
 
 /**
  * The sentence, in its two halves: what needs the reader today — what is
- * overdue or due today — set in ink, then the bot users' changes, muted.
+ * in Overdue or Today — set in ink, then the bot users' changes, muted.
  *
  * `changes` is the bot users' count alone: the reader's own changes are not
  * in it. With none, the sentence says so rather than count a zero.

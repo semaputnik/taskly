@@ -2,11 +2,14 @@ import { Link as RouterLink } from "@tanstack/react-router"
 import {
   CalendarDays,
   CornerDownRight,
+  Flag,
   ListTree,
   type LucideIcon,
   Repeat,
   Tag,
+  TriangleAlert,
 } from "lucide-react"
+import { useRef } from "react"
 
 import type { TaskPublic } from "@/client"
 import { recordLink, useIsOpen } from "@/components/Records/panels"
@@ -14,8 +17,15 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { isoDay } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import { CompleteTask, MARK_TIP } from "./CompleteTask"
-import { type DueTone, type MetaFact, metaLine } from "./compact"
+import {
+  canScheduleForToday,
+  type DueTone,
+  type MetaFact,
+  metaLine,
+  type ScheduledTone,
+} from "./compact"
 import { STATUS_LABELS, StatusMark } from "./status"
+import { useScheduleForToday } from "./useTaskWrites"
 
 /**
  * Only a missed day is coloured; today is ink. Both are set a weight up, as
@@ -28,13 +38,26 @@ const DUE_TONE: Record<DueTone, string> = {
   later: "",
 }
 
+/**
+ * A plan is never red: a slipped one is said in Ink 2, a weight up from the
+ * rest of the line, and today's plan in ink, as today's deadline is. Red is
+ * kept for a missed due date (ADR-0017).
+ */
+const SCHEDULED_TONE: Record<ScheduledTone, string> = {
+  past: "text-ink-2",
+  today: "text-ink font-medium",
+  later: "",
+}
+
 /** Each fact's glyph, and the label a screen reader hears before it. */
 const FACT: Record<
   Exclude<MetaFact["kind"], "assignee">,
   { glyph: LucideIcon; spokenLabel: string }
 > = {
   subtasks: { glyph: ListTree, spokenLabel: "Subtasks done:" },
-  due: { glyph: CalendarDays, spokenLabel: "Due:" },
+  scheduled: { glyph: CalendarDays, spokenLabel: "Scheduled:" },
+  due: { glyph: Flag, spokenLabel: "Due:" },
+  afterDue: { glyph: TriangleAlert, spokenLabel: "Warning:" },
   recurrence: { glyph: Repeat, spokenLabel: "Repeats:" },
   tag: { glyph: Tag, spokenLabel: "Tag:" },
 }
@@ -42,9 +65,11 @@ const FACT: Record<
 /**
  * The task line: its status mark, which is also the control that closes it
  * and carries the priority as its colour; the title in medium weight; and
- * beneath it a quiet meta line — subtask progress, due day, recurrence and
- * tags, each a small glyph and its value, then who the task is with, in
- * words, with the project at the far right
+ * beneath it a quiet meta line — subtask progress, the scheduled day, the
+ * due day under a flag (and a warning when the plan is after the deadline),
+ * recurrence and tags, each a small glyph and its value, then who the task is with, in
+ * words, and for a slipped plan or a missed deadline the "Schedule for today"
+ * action, with the project at the far right
  * as a neutral square and its name. The project is always there, so a line
  * is two lines tall even when it has nothing else to say.
  *
@@ -95,10 +120,16 @@ export function CompactTaskRow({
   // pointer is. A reader who cannot see the tint has the link's own
   // aria-current, which the router sets on the link to where they are.
   const open = useIsOpen("task", task.id)
-  const { facts, project } = metaLine(task, {
-    today: isoDay(new Date()),
-    projectName,
-  })
+  const today = isoDay(new Date())
+  const { facts, project } = metaLine(task, { today, projectName })
+  const offerToday = !readOnly && canScheduleForToday(task, today)
+  const scheduling = useScheduleForToday(task)
+  // The button goes once the plan is today, so the title holds the
+  // keyboard's place on the line rather than letting it fall to the page.
+  const titleRef = useRef<HTMLAnchorElement>(null)
+  const scheduleForToday = async () => {
+    if (await scheduling.schedule(today)) titleRef.current?.focus()
+  }
 
   const late = facts.some((fact) => fact.kind === "due" && fact.tone === "late")
 
@@ -166,6 +197,7 @@ export function CompactTaskRow({
             </span>
           ) : (
             <RouterLink
+              ref={titleRef}
               {...recordLink("task", task.id)}
               className={cn(
                 "focus-visible:ring-ring/50 min-w-0 truncate rounded-sm leading-snug font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]",
@@ -177,11 +209,18 @@ export function CompactTaskRow({
           )}
         </div>
 
-        {(facts.length > 0 || project) && (
+        {(facts.length > 0 || project || offerToday) && (
           <div className="text-ink-3 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] leading-tight tabular-nums">
             {facts.map((fact, index) => (
               <Fact key={`${fact.kind}-${index}`} fact={fact} />
             ))}
+            {offerToday && (
+              <ScheduleForToday
+                title={task.title}
+                pending={scheduling.isPending}
+                onSchedule={() => void scheduleForToday()}
+              />
+            )}
             {project && (
               // Last and at the far right. When the line is too narrow for it
               // beside the facts it drops to a line of its own, still at the
@@ -198,25 +237,69 @@ export function CompactTaskRow({
             )}
           </div>
         )}
+        {/* Kept outside the button, which is gone once the plan is today. */}
+        {!readOnly && (
+          <output aria-live="polite" className="sr-only">
+            {scheduling.announcement}
+          </output>
+        )}
       </div>
     </Line>
   )
 }
 
-function Fact({ fact }: { fact: MetaFact }) {
+/**
+ * One fact of a meta line, its glyph and its value: the same on a task line
+ * and on a subtask line, so a date reads the same wherever it is shown.
+ */
+export function Fact({ fact }: { fact: MetaFact }) {
   if (fact.kind === "assignee") return <Assignee fact={fact} />
   const { glyph: Glyph, spokenLabel } = FACT[fact.kind]
   return (
     <span
       className={cn(
         "flex min-w-0 items-center gap-1",
+        fact.kind === "scheduled" && SCHEDULED_TONE[fact.tone],
         fact.kind === "due" && DUE_TONE[fact.tone],
+        fact.kind === "afterDue" && "text-ink-2",
       )}
     >
       <Glyph className="size-[0.8125rem] shrink-0" aria-hidden />
       <span className="sr-only">{spokenLabel}</span>
       <span className="truncate">{fact.text}</span>
     </span>
+  )
+}
+
+/**
+ * The one-click way to plan a slipped or overdue task for today (FR-06.16):
+ * a quiet text action at the end of the facts, set a weight up as the one
+ * thing on the line that acts. Its name carries the task's title, so a
+ * screen reader's list of buttons tells the lines apart. It saves at once
+ * with no visible notice: the line, re-read, is the receipt; the line's
+ * live region says it to a screen reader, and focus moves to the title.
+ */
+function ScheduleForToday({
+  title,
+  pending,
+  onSchedule,
+}: {
+  title: string
+  pending: boolean
+  onSchedule: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSchedule}
+      disabled={pending}
+      aria-label={`Schedule for today: ${title}`}
+      // A 24px target on a fine pointer and 44px on a coarse one, pulled
+      // back by a negative margin so the line keeps its height.
+      className="focus-visible:ring-ring/50 text-ink-2 hover:text-ink -my-1 rounded-sm py-1 font-medium whitespace-nowrap underline-offset-[3px] outline-none hover:underline focus-visible:ring-[3px] disabled:pointer-events-none disabled:opacity-40 pointer-coarse:-my-3.5 pointer-coarse:py-3.5"
+    >
+      Schedule for today
+    </button>
   )
 }
 

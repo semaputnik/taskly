@@ -2520,6 +2520,18 @@ export const TaskBulkUpdateSchema = {
             ],
             title: 'Due Date'
         },
+        scheduled_date: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Scheduled Date'
+        },
         project_id: {
             anyOf: [
                 {
@@ -2651,6 +2663,18 @@ export const TaskCreateSchema = {
                 }
             ],
             title: 'Due Date'
+        },
+        scheduled_date: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Scheduled Date'
         },
         priority: {
             anyOf: [
@@ -2922,6 +2946,18 @@ export const TaskPublicSchema = {
                 }
             ],
             title: 'Due Date'
+        },
+        scheduled_date: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Scheduled Date'
         },
         priority: {
             anyOf: [
@@ -3204,6 +3240,18 @@ export const TaskSnapshotSchema = {
             ],
             title: 'Due Date'
         },
+        scheduled_date: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Scheduled Date'
+        },
         priority: {
             anyOf: [
                 {
@@ -3287,11 +3335,12 @@ export const TaskSortSchema = {
     type: 'string',
     enum: [
         'due_date',
+        'scheduled_date',
         'priority',
         'created_at'
     ],
     title: 'TaskSort',
-    description: 'How a task list can be ordered, and which way round each one naturally\nruns when the request names no direction (FR-06.4).\n\nDue date means soonest first and priority means P1 first, because that is\nthe work to reach for. Creation means newest first, because the reason to\norder by it is to see what has just arrived.'
+    description: 'How a task list can be ordered, and which way round each one naturally\nruns when the request names no direction (FR-06.4).\n\nDue date and scheduled date mean soonest first and priority means P1\nfirst, because that is the work to reach for. Creation means newest first, because the reason to\norder by it is to see what has just arrived.'
 } as const;
 
 export const TaskStatusSchema = {
@@ -3415,6 +3464,18 @@ export const TaskUpdateSchema = {
                 }
             ],
             title: 'Due Date'
+        },
+        scheduled_date: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Scheduled Date'
         },
         priority: {
             anyOf: [

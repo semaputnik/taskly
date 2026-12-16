@@ -57,6 +57,25 @@ task onto the owner because it entered Review.
 _Avoid_: "waiting" (that is the other direction), "QA", "in review" as a flag
 beside the status.
 
+**Due date**:
+The hard deadline: the day by which a task must be done. Optional and date
+only, with no time of day. A task is **overdue** when it is open and its due
+date has passed — only the due date makes a task overdue. A recurring task's
+series is anchored to it.
+_Avoid_: using the due date for the day you plan to do the work — that is the
+**scheduled date**.
+
+**Scheduled date**:
+The day a task is planned to be worked on, by the owner or one of their bot
+users. Optional and date only. Independent of the **due date**: setting,
+moving or clearing one never touches the other, and a task may be scheduled
+after its due date. Each task has its own — a subtask's is not inherited from
+its parent — and a recurring task's next occurrence starts with none: a plan is
+never carried from one occurrence to the next. A passed scheduled date is a plan
+that slipped, never "overdue" (ADR-0017).
+_Avoid_: "planned date", "do date", "start date"; "overdue" for a passed
+scheduled date.
+
 **Recurring task**:
 A task whose move to Done spawns its next occurrence as a new task, on a
 fixed-interval schedule (daily/weekly/monthly/every N days). Each occurrence

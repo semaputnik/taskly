@@ -283,6 +283,28 @@ def test_a_batch_is_one_entry_in_the_log(client: TestClient, owner: Headers) -> 
     assert entry["details"]["changes"]["priority"] == "P2"
 
 
+def test_a_batch_that_schedules_or_unschedules_says_so_in_its_entry(
+    client: TestClient, owner: Headers
+) -> None:
+    project_id = create_project(client, owner)
+    ids = [
+        create_task(client, owner, project_id=project_id, title=f"Task {index}")
+        for index in range(2)
+    ]
+
+    r = _bulk(client, owner, task_ids=ids, scheduled_date="2026-12-01")
+    assert r.status_code == 200, r.text
+    r = _bulk(client, owner, task_ids=ids, scheduled_date=None)
+    assert r.status_code == 200, r.text
+
+    cleared, scheduled = _log(client, owner)[:2]
+    assert scheduled["action"] == "tasks_bulk_changed"
+    assert scheduled["details"]["task_count"] == 2
+    assert scheduled["details"]["changes"] == {"scheduled_date": "2026-12-01"}
+    assert cleared["action"] == "tasks_bulk_changed"
+    assert cleared["details"]["changes"] == {"scheduled_date": None}
+
+
 def test_a_batch_deletion_is_one_entry_and_one_restore(
     client: TestClient, owner: Headers
 ) -> None:

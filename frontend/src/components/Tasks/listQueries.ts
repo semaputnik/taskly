@@ -51,6 +51,13 @@ function filtersQuery(search: TaskListSearch, currentUserId?: string) {
     // work is read in the activity log (ADR-0006). A chosen status narrows
     // within that rather than reaching outside it.
     status: listedStatuses(search),
+    // A task with no scheduled date is in no range of them. The filter never
+    // sets both, so a hand-edited address that does asks what its chip says:
+    // the tasks not scheduled.
+    ...(search.unscheduled && {
+      scheduled_from: undefined,
+      scheduled_to: undefined,
+    }),
     // "Me" needs the id the API filters on, and a bot user is named by its
     // own id.
     assignee_id: assignee === "me" ? currentUserId : assignee,

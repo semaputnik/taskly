@@ -26,7 +26,7 @@ from tests.utils.accounts import (
     token_headers,
 )
 from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import bot_caller, caller_for
 
 API = settings.API_V1_STR
 
@@ -53,9 +53,9 @@ def test_whoami_marks_the_inbox_among_the_scopes_projects(
     owner = create_user_headers(client, db)
     inbox_id = inbox_project_id(client, owner)
     work = create_project(client, owner, name="Work")
-    headers = bot_headers(client, owner, project_ids=[inbox_id, work])
+    _, caller = bot_caller(client, db, owner, project_ids=[inbox_id, work])
 
-    result = whoami_body(db, caller_for(db, headers))
+    result = whoami_body(db, caller)
     inbox = next(p for p in result["projects"] if p["id"] == inbox_id)
     assert inbox["is_inbox"] is True
     assert [p["id"] for p in result["projects"]][0] == inbox_id
@@ -63,8 +63,8 @@ def test_whoami_marks_the_inbox_among_the_scopes_projects(
 
 def test_whoami_reports_todays_date(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
-    headers = bot_headers(client, owner)
-    result = whoami_body(db, caller_for(db, headers))
+    _, caller = bot_caller(client, db, owner)
+    result = whoami_body(db, caller)
     assert result["today"] == date.today().isoformat()
 
 
@@ -74,9 +74,9 @@ def test_an_archived_project_is_absent_from_whoami(
     owner = create_user_headers(client, db)
     live = create_project(client, owner, name="Live")
     archived = create_archived_project(client, owner, "Shelved")
-    headers = bot_headers(client, owner, project_ids=[live, archived])
+    _, caller = bot_caller(client, db, owner, project_ids=[live, archived])
 
-    result = whoami_body(db, caller_for(db, headers))
+    result = whoami_body(db, caller)
     assert [p["id"] for p in result["projects"]] == [live]
 
 

@@ -101,6 +101,23 @@ DETAILS_TASK = "task"
 DETAILS_TASK_IDS = "task_ids"
 DETAILS_CHANGES = "changes"
 DETAILS_STATUS = "status"
+# What a batch recorded before statuses existed (#99), in place of `status`:
+# `true` for a batch that completed its tasks, `false` for one that reopened
+# them. The writer no longer produces it; the log keeps it for ever (FR-10.4).
+DETAILS_COMPLETED = "completed"
+
+# Every Python site that decides whether a `tasks_bulk_changed` entry counts
+# as a completion (#321, #339), by dotted name. A new site registers here:
+# `tests/app/test_batch_completion_rule.py` finds every top-level definition
+# under `app/` that reads `DETAILS_COMPLETED`, fails on one missing from this
+# list, and runs each listed site over the same rows to hold them to one
+# answer. The web UI's `describeBatch` (`frontend/src/components/Activity/
+# entryWords.ts`) is the one site no Python test can reach, and the only one
+# kept by hand.
+BATCH_COMPLETION_SITES = (
+    "app.activity_log._BULK_COMPLETION",
+    "app.mcp.tools.search_activity._describe_batch_changes",
+)
 DETAILS_PROJECT = "project"
 
 
@@ -211,6 +228,8 @@ class TaskSnapshot(_Base):
     title: str
     description: str | None = None
     due_date: date | None = None
+    # Absent from rows written before the scheduled date existed (#361).
+    scheduled_date: date | None = None
     priority: TaskPriority | None = None
     status: TaskStatus | None = None
     project: ProjectRef | None = None
@@ -242,10 +261,11 @@ class TaskCreatedDetails(_Base):
 
 class TaskChangedDetails(_Base):
     title: str
-    # Keyed by field name (`title`, `description`, `due_date`, `priority`,
-    # `tags`, `recurrence` — `app.activity._CHANGED_FIELDS`), each a
-    # `{from, to}` pair whose own value type varies by field, so it is kept
-    # as `Any` here rather than re-declared per field a second time.
+    # Keyed by field name (`title`, `description`, `due_date`,
+    # `scheduled_date`, `priority`, `tags`, `recurrence` —
+    # `app.activity._CHANGED_FIELDS`), each a `{from, to}` pair whose own
+    # value type varies by field, so it is kept as `Any` here rather than
+    # re-declared per field a second time.
     changes: dict[str, FieldChange]
 
 

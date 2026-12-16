@@ -17,9 +17,7 @@ itself is still tested.
 from datetime import date, timedelta
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
-from mcp.server.mcpserver.exceptions import ToolError
 from sqlmodel import Session
 
 from app.core.config import settings
@@ -35,8 +33,7 @@ from tests.utils.accounts import (
     token_headers,
 )
 from tests.utils.counting import counting
-from tests.utils.mcp import bot_headers
-from tests.utils.mcp_body import caller_for
+from tests.utils.mcp_body import bot_caller, caller_for, refusal_message
 
 API = settings.API_V1_STR
 TODAY = date.today()
@@ -77,17 +74,15 @@ def _task_titles(result: dict[str, Any]) -> list[str | None]:
 def test_without_the_grant_is_refused_by_name(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
+    _, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[project_id],
         permissions={**ALL_PERMISSIONS, "read_activity": False},
     )
-    caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_activity_body(db, caller)
-    message = str(exc_info.value)
+    message = refusal_message(search_activity_body, db, caller)
     assert "permission_not_granted" in message
     assert "activity log" in message
 
@@ -98,10 +93,9 @@ def test_without_the_grant_is_refused_by_name(client: TestClient, db: Session) -
 def test_compact_row_shape_for_a_created_task(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Work")
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(client, owner, "Write the report", project_id=project_id)
 
     result = search_activity_body(
@@ -128,10 +122,9 @@ def test_total_is_reported_and_truncation_names_a_filter_to_narrow_with(
     project_id = create_project(client, owner)
     for i in range(3):
         create_task_record(client, owner, f"Task {i}", project_id=project_id)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
 
     result = search_activity_body(db, caller, limit=2)
     assert result["count"] >= 3
@@ -148,10 +141,9 @@ def test_kind_completed_and_changed_do_not_overlap(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     completed = create_task_record(client, owner, "Finish me", project_id=project_id)
     changed = create_task_record(
         client, owner, "Reprioritise me", project_id=project_id
@@ -179,10 +171,9 @@ def test_a_batch_completion_is_counted_as_completed_not_changed(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     first = create_task_record(client, owner, "First", project_id=project_id)
     second = create_task_record(client, owner, "Second", project_id=project_id)
     r = client.post(
@@ -204,6 +195,45 @@ def test_a_batch_completion_is_counted_as_completed_not_changed(
     assert search_activity_body(db, caller, kind=ActivityKind.CHANGED)["entries"] == []
 
 
+def test_scheduled_date_changes_read_like_any_other_field_change(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    )
+    first = create_task_record(client, owner, "First", project_id=project_id)
+    second = create_task_record(client, owner, "Second", project_id=project_id)
+    r = client.patch(
+        f"{API}/tasks/{first['id']}",
+        headers=owner,
+        json={"scheduled_date": "2026-12-01"},
+    )
+    assert r.status_code == 200, r.text
+    for scheduled_date in ("2026-12-02", None):
+        r = client.post(
+            f"{API}/tasks/bulk",
+            headers=owner,
+            json={
+                "task_ids": [first["id"], second["id"]],
+                "scheduled_date": scheduled_date,
+            },
+        )
+        assert r.status_code == 200, r.text
+
+    whats = _whats(
+        search_activity_body(
+            db, caller, kind=ActivityKind.CHANGED, order=ActivityOrder.OLDEST
+        )
+    )
+    assert whats == [
+        "Changed scheduled date",
+        "Changed 2 tasks: scheduled 2026-12-02",
+        "Changed 2 tasks: scheduled date cleared",
+    ]
+
+
 # task_id: a task's own history, its comments, and the batches that touched it
 
 
@@ -212,10 +242,9 @@ def test_task_id_narrows_to_its_own_history_including_comments_and_batches(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     mine = create_task_record(client, owner, "Mine", project_id=project_id)
     other = create_task_record(client, owner, "Other", project_id=project_id)
     r = client.post(
@@ -244,15 +273,13 @@ def test_task_id_outside_scope_is_refused_the_way_the_api_refuses_it(
     owner = create_user_headers(client, db)
     in_scope = create_project(client, owner, "In scope")
     outside = create_project(client, owner, "Elsewhere")
-    headers = bot_headers(
-        client, owner, project_ids=[in_scope], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[in_scope], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(client, owner, "Outside", project_id=outside)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_activity_body(db, caller, task_id=task["id"])
-    assert "not_found" in str(exc_info.value)
+    message = refusal_message(search_activity_body, db, caller, task_id=task["id"])
+    assert "not_found" in message
 
 
 # project: one project's chronology
@@ -262,10 +289,9 @@ def test_project_narrows_to_its_own_chronology(client: TestClient, db: Session) 
     owner = create_user_headers(client, db)
     work = create_project(client, owner, "Work")
     other = create_project(client, owner, "Other")
-    headers = bot_headers(
-        client, owner, project_ids=[work, other], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[work, other], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     create_task_record(client, owner, "In Work", project_id=work)
     create_task_record(client, owner, "In Other", project_id=other)
 
@@ -281,14 +307,12 @@ def test_project_outside_scope_is_refused_the_way_the_api_refuses_it(
     owner = create_user_headers(client, db)
     in_scope = create_project(client, owner, "In scope")
     outside = create_project(client, owner, "Elsewhere")
-    headers = bot_headers(
-        client, owner, project_ids=[in_scope], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[in_scope], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_activity_body(db, caller, project=outside)
-    assert "not_found" in str(exc_info.value)
+    message = refusal_message(search_activity_body, db, caller, project=outside)
+    assert "not_found" in message
 
 
 # actor: self, owner, any_bot, a named bot user
@@ -344,14 +368,11 @@ def test_actor_unknown_bot_name_is_refused_by_name(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_activity_body(db, caller, actor="No Such Bot")
-    message = str(exc_info.value)
+    message = refusal_message(search_activity_body, db, caller, actor="No Such Bot")
     assert "not_found" in message
     assert "No Such Bot" in message
 
@@ -375,18 +396,16 @@ def test_actor_ambiguous_bot_name_is_refused_with_matching_ids(
         permissions=ALL_PERMISSIONS,
         name="Agent",
     )
-    headers = bot_headers(
+    _, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[project_id],
         permissions=ALL_PERMISSIONS,
         name="Reader",
     )
-    caller = caller_for(db, headers)
 
-    with pytest.raises(ToolError) as exc_info:
-        search_activity_body(db, caller, actor="Agent")
-    message = str(exc_info.value)
+    message = refusal_message(search_activity_body, db, caller, actor="Agent")
     assert "ambiguous_bot_name" in message
     assert first["id"] in message
     assert second["id"] in message
@@ -400,10 +419,9 @@ def test_since_and_until_bound_the_period_both_ways(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     create_task_record(client, owner, "Today's task", project_id=project_id)
 
     within = search_activity_body(
@@ -429,10 +447,9 @@ def test_since_and_until_bound_the_period_both_ways(
 def test_order_newest_or_oldest_first(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     create_task_record(client, owner, "First", project_id=project_id)
     create_task_record(client, owner, "Second", project_id=project_id)
 
@@ -453,10 +470,9 @@ def test_a_completion_of_a_since_deleted_task_still_reads(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(
         client, owner, "Finish then forget", project_id=project_id
     )
@@ -483,13 +499,13 @@ def test_task_moved_names_both_projects(client: TestClient, db: Session) -> None
     owner = create_user_headers(client, db)
     from_project = create_project(client, owner, "From")
     to_project = create_project(client, owner, "To")
-    headers = bot_headers(
+    _, caller = bot_caller(
         client,
+        db,
         owner,
         project_ids=[from_project, to_project],
         permissions=ALL_PERMISSIONS,
     )
-    caller = caller_for(db, headers)
     task = create_task_record(client, owner, "Movable", project_id=from_project)
     r = client.patch(
         f"{API}/tasks/{task['id']}", headers=owner, json={"project_id": to_project}
@@ -511,10 +527,9 @@ def test_task_moved_names_both_projects(client: TestClient, db: Session) -> None
 def test_task_assigned_names_the_assignee(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     assert caller.bot is not None
     owner_id = client.get(f"{API}/caller", headers=owner).json()["actor"]["id"]
     task = create_task_record(
@@ -542,10 +557,9 @@ def test_task_status_changed_between_open_statuses_and_reopened(
 ) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(client, owner, "Call the bank", project_id=project_id)
     for status in ["in_progress", "done", "in_progress"]:
         r = client.patch(
@@ -565,10 +579,9 @@ def test_task_status_changed_between_open_statuses_and_reopened(
 def test_project_changed_deleted_and_restored(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Renamed later")
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     r = client.patch(
         f"{API}/projects/{project_id}", headers=owner, json={"name": "New name"}
     )
@@ -596,10 +609,9 @@ def test_project_changed_deleted_and_restored(client: TestClient, db: Session) -
 def test_tag_renamed_merged_and_deleted(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     create_task_record(client, owner, "Tagged", project_id=project_id, tags=["wip"])
     tags = {
         t["name"]: t for t in client.get(f"{API}/tags/", headers=owner).json()["data"]
@@ -639,10 +651,9 @@ def test_tag_renamed_merged_and_deleted(client: TestClient, db: Session) -> None
 def test_comment_edited_and_deleted(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(client, owner, "Commented on", project_id=project_id)
     r = client.post(
         f"{API}/tasks/{task['id']}/comments/", headers=owner, json={"body": "Draft"}
@@ -673,10 +684,9 @@ def test_comment_edited_and_deleted(client: TestClient, db: Session) -> None:
 def test_attachment_added_and_deleted(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(client, owner, "Has a file", project_id=project_id)
     r = client.post(
         f"{API}/tasks/{task['id']}/attachments/",
@@ -699,10 +709,9 @@ def test_attachment_added_and_deleted(client: TestClient, db: Session) -> None:
 def test_task_restored_after_delete(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(
         client, owner, "Back from the dead", project_id=project_id
     )
@@ -739,10 +748,9 @@ def test_no_statement_is_issued_for_a_discarded_location(
     """
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner, "Work")
-    headers = bot_headers(
-        client, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=ALL_PERMISSIONS
     )
-    caller = caller_for(db, headers)
     task = create_task_record(client, owner, "Write the report", project_id=project_id)
     r = client.post(
         f"{API}/tasks/{task['id']}/comments/", headers=owner, json={"body": "Note"}
