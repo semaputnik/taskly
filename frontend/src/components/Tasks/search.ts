@@ -39,8 +39,14 @@ export const taskSearchSchema = z.object({
   due_from: z.string().optional().catch(undefined),
   due_to: z.string().optional().catch(undefined),
   overdue: z.literal(true).optional().catch(undefined),
+  // The same range over the scheduled date, the day a task is planned for,
+  // and the tasks planned for no day at all. The two are one question asked
+  // two ways, so the filter sets one or the other, never both.
+  scheduled_from: z.string().optional().catch(undefined),
+  scheduled_to: z.string().optional().catch(undefined),
+  unscheduled: z.literal(true).optional().catch(undefined),
   sort: z
-    .enum(["due_date", "priority", "created_at"])
+    .enum(["due_date", "scheduled_date", "priority", "created_at"])
     .optional()
     .catch(undefined),
   // Each order runs one way naturally — soonest, P1, newest — and this
@@ -78,6 +84,9 @@ export const FILTER_KEYS = [
   "due_from",
   "due_to",
   "overdue",
+  "scheduled_from",
+  "scheduled_to",
+  "unscheduled",
 ] as const satisfies readonly (keyof TaskSearch)[]
 
 export function hasActiveFilters(search: TaskSearch): boolean {
@@ -106,15 +115,17 @@ export function listedStatuses(
 /**
  * Which way each order runs when the URL names no direction.
  *
- * Due date and priority lead with the work to reach for; created leads with
- * what has just arrived. The API applies the same defaults, so an order the
- * list leaves undirected means the same thing on both sides.
+ * Due date, scheduled date and priority lead with the work to reach for;
+ * created leads with what has just arrived. The API applies the same
+ * defaults, so an order the list leaves undirected means the same thing on
+ * both sides.
  */
 export const NATURAL_ORDER: Record<
   NonNullable<TaskSearch["sort"]>,
   "asc" | "desc"
 > = {
   due_date: "asc",
+  scheduled_date: "asc",
   priority: "asc",
   created_at: "desc",
 }
