@@ -145,6 +145,36 @@ def test_an_invalid_scheduled_date_is_refused(client: TestClient, db: Session) -
     assert "invalid_date" in message
 
 
+@pytest.mark.parametrize("argument", ["due_date", "scheduled_date"])
+@pytest.mark.parametrize("raw", ["+99999999d", "+" + "9" * 5000 + "d"])
+def test_a_relative_date_past_the_calendar_is_refused_as_an_invalid_date(
+    client: TestClient, db: Session, argument: str, raw: str
+) -> None:
+    """
+    `+<count>d` past year 9999 (or a count too long to read at all) is the
+    same `invalid_date` refusal, word for word, as any other malformed date
+    (#372), not an unhandled overflow.
+    """
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    _, caller = bot_caller(
+        client, db, owner, project_ids=[project_id], permissions=CREATE_ONLY
+    )
+
+    message = refusal_message(
+        create_task_body,
+        db,
+        caller,
+        title="Plan",
+        project=project_id,
+        **{argument: raw},
+    )
+    assert message == (
+        f"invalid_date: “{raw}” is not a date. Use an ISO date (YYYY-MM-DD), "
+        "“today”, “tomorrow”, or “+<count>d”."
+    )
+
+
 def test_a_null_scheduled_date_is_refused(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)

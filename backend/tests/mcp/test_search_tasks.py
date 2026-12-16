@@ -249,6 +249,22 @@ def test_an_invalid_scheduled_date_bound_is_refused(
     assert "invalid_date" in message
 
 
+def test_a_scheduled_date_bound_past_the_calendar_is_refused(
+    client: TestClient, db: Session
+) -> None:
+    owner = create_user_headers(client, db)
+    project_id = create_project(client, owner)
+    _, caller = bot_caller(client, db, owner, project_ids=[project_id])
+
+    message = refusal_message(
+        search_tasks_body, db, caller, scheduled_from="+99999999d"
+    )
+    assert message == (
+        "invalid_date: “+99999999d” is not a date. Use an ISO date (YYYY-MM-DD), "
+        "“today”, “tomorrow”, or “+<count>d”."
+    )
+
+
 def test_narrows_by_parent_task_id(client: TestClient, db: Session) -> None:
     owner = create_user_headers(client, db)
     project_id = create_project(client, owner)

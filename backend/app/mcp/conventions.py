@@ -522,17 +522,19 @@ def resolve_date(raw: str) -> date:
     A date, the way every tool that takes one reads it (spec #247): an ISO
     date, `today`, `tomorrow`, or `+<count>d`, resolved against the server's own
     date — the caller's clock is not this installation's, and a due date is
-    a date with no time of day.
+    a date with no time of day. A `+<count>d` that lands past the last
+    representable date, or whose count is too long to read, is as much not a
+    date as a malformed one (#372), and is refused the same way.
     """
     if raw == "today":
         return date.today()
     if raw == "tomorrow":
         return date.today() + timedelta(days=1)
-    if (plus_days := _PLUS_DAYS.fullmatch(raw)) is not None:
-        return date.today() + timedelta(days=int(plus_days.group(1)))
     try:
+        if (plus_days := _PLUS_DAYS.fullmatch(raw)) is not None:
+            return date.today() + timedelta(days=int(plus_days.group(1)))
         return date.fromisoformat(raw)
-    except ValueError:
+    except OverflowError, ValueError:
         refuse(
             "invalid_date",
             f"“{raw}” is not a date. Use an ISO date (YYYY-MM-DD), “today”, "
