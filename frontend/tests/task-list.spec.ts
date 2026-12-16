@@ -386,9 +386,7 @@ test("The scheduled filter takes tasks not scheduled, or a range of scheduled da
     page.getByRole("button", { name: "Schedule: Not scheduled" }),
   ).toBeVisible()
 
-  await page
-    .getByRole("button", { name: "Remove the schedule filter" })
-    .click()
+  await page.getByRole("button", { name: "Remove the schedule filter" }).click()
   await expect(page).not.toHaveURL(/unscheduled=/)
   await expect(lineTitles(page)).toHaveCount(3)
 
