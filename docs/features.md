@@ -856,8 +856,8 @@ Taskly is a personal task tracker that also lets a user work with AI agents.
     - a task is changed: its title, description, due date, scheduled date,
       priority, tags or recurrence, each with its value before and after.
       Setting, moving and clearing the scheduled date are recorded like the
-      same changes to the due date, and read in the same words in the
-      activity log and in the task's activity panel
+      same changes to the due date. Their wording is defined once and used
+      by both the activity log and the task's activity panel
     - a task is completed (moved to Done)
     - a task is reopened (moved out of Done)
     - a task is moved between open statuses, with the status before and after
